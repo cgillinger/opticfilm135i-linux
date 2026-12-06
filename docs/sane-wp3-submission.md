@@ -146,7 +146,7 @@ has not started and nothing is merged. §1 has the details.
 | | |
 |---|---|
 | v7 (pushed 2026-10-13) | branch `wp3-gl126-submission-v7`, worktree `~/Dokument/Github/sane-wp3-v7`, base `a8676a6f7d21adf5137936a3b406fbde70795220`, 5 commits, tip `cf21d4327b86ec768c1dbfda25451052c994ee47`, tree `f2a530c170b91065c7b5f8b60b71e4aa73af4257` |
-| v10 (prepared 2026-12-06, NOT pushed) | branch `wp3-gl126-submission-v10`, worktree `~/Dokument/Github/sane-wp3-v10`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 10 commits (the seven of v9 with their ids, plus the two of bearyjd and the slide holder), tip `TIPCOMMIT`, tree `TIPTREE` |
+| v10 (prepared 2026-12-06, NOT pushed) | branch `wp3-gl126-submission-v10`, worktree `~/Dokument/Github/sane-wp3-v10`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 10 commits (the seven of v9 with their ids, plus the two of bearyjd and the slide holder), tip `4a6b1b4da01af06e34d333d953f405c8492ef5da`, tree `2d7efbcf97f7cca62b83fad7c19be92e1e62efaa` |
 | v9 (pushed 2026-11-08) | branch `wp3-gl126-submission-v9`, worktree `~/Dokument/Github/sane-wp3-v9`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 7 commits (the five of v8 with their ids, plus `8f409b42c` and `18bea9b32`), tip `18bea9b3242d0f099155a6be761273dca55132bb`, tree `60c3bff8768a39b201a2dd0282e733a45273a7de` |
 | v8 (pushed 2026-10-16) | branch `wp3-gl126-submission-v8`, worktree `~/Dokument/Github/sane-wp3-v8`, base `59d255866046e5909208b3da3a6911dd2896a7ec`, 5 commits (`ac80e0a82`, `787f03718`, `506f5898e`, `cfb390a6d`, `94628f3f2`), tip `94628f3f2f538b7bc215d90d65ef1f92ff5dae6a`, tree `ab97f45fcb35d812262216f815423f3716a0159a` |
 | Branch | `wp3-gl126-submission-v6` (local name; pushed 2026-10-02 to the merge request, whose source branch in the fork is still named `wp3-gl126-submission-v5` but holds these v6 commits) |
@@ -511,9 +511,13 @@ Rewritten 2026-09-28 to that standard.*
 
 ## 6. Known limitations, to accompany any submission
 
-1. **One unit.** Everything is verified on a single scanner. Cross-unit
-   behaviour, and any unit-to-unit variation in calibration constants, is
-   unverified.
+1. **Two units.** Everything was developed and verified on a single
+   scanner; revision v9 has also run its load, scan and eject cycle on a
+   second unit (600 dpi, plain 3600 dpi and 3600 dpi infrared).
+   Calibration offsets came out identical and gains within two codes on
+   the two, and on a third unit with the companion driver. Any wider
+   unit-to-unit variation is unverified. (Synced 2026-12-06 with the
+   merge request description as edited on 2026-11-08.)
 2. **The backend delivers the whole overscan window.** The driver this
    grew from crops to the aperture on the host; that is not ported, so
    the image carries margins beyond the frame.
@@ -565,6 +569,40 @@ Rewritten 2026-09-28 to that standard.*
    not crop (limitation 2). Plustek's optional panoramic holder is not
    supported: the backend has no long-scan mode and that holder has not
    been scanned through it.
+
+## 7a. Merge request description edits for v10 (ready to paste, owner posts)
+
+Prepared 2026-12-06 against the description as it reads on GitLab that
+day. Two edits; everything else stays.
+
+**Add after the v9 paragraph:**
+
+> Revision v10 adds three commits on top of v9; the base and the seven v9
+> commits are unchanged. The first two are from the owner of the second
+> unit: more debug logging when a magazine load fails (what the edge
+> wait, the post-settle check and the load program read), and load
+> guidance text (when to take the magazine out and push it back in, a
+> next step in the load failure message, and a `FILM MAGAZINE (GL126)`
+> section in `sane-genesys.5`). Both change log and message text only; no
+> transfer, wait or timing differs. The third adds the mounted-slide
+> holder: a `holder` option (`strip`, the default, or `slide`); with
+> `slide`, `frame` counts the holder's four openings. Positioning uses the
+> same program as the strip holder, with its own FEEDL targets and a
+> travel bound, and plain 3600 dpi is refused for slides because its
+> window clips a mounted slide. The slide path has run on both units at
+> 600 dpi (load, openings 1 and 4, eject), with no timeouts.
+
+**Replace limitation 9 with:**
+
+> 9. **Two holders.** The backend supports the 35 mm film-strip holder
+> (frames 1 to 6) and the four-slide holder that ships with the scanner
+> (`holder=slide`, openings 1 to 4, dual-light profiles only). The slide
+> path has run on two units at 600 dpi, openings 1 and 4; openings 2 and
+> 3 and the other resolutions have not been run on hardware. For a slide
+> the backend delivers the whole overscan window of the opening and does
+> not crop (see limitation 2). Plustek's optional panoramic holder is not
+> supported: the backend has no long-scan mode, and that holder has not
+> been tried.
 
 ## 8. Changes to shared genesys code, hunk by hunk
 
@@ -675,7 +713,7 @@ after Test 92 verified the flow on hardware.
 | `test_scanner_interface.{h,cpp}` | GL126's test-mode constructor now also seeds regs `0x3b`/`0x3c` to `0x00`, alongside the pre-existing `0x01`/`0x101` seeds; **review round two (finding F)**: every `write_*` method (`write_register`, `write_registers`, `write_0x8c`, `bulk_write_data`, `write_buffer`, `write_gamma`, `write_ahb`, `write_fe_register`) now increments a counter, exposed as `write_count()` alongside the pre-existing `out_transfer_count()`; a new `seed_register()` writes the cache directly, uncounted, for test setup | gated (the register seeds, `AsicType::GL126` branch only) / additive, test-mode only (the counter and `seed_register()`) | none -- test-mode-only, no other ASIC's branch touched, no production caller |
 | `test_usb_device.{h,cpp}` (in commit 2 of the series since v3) | a small `out_transfer_count()` counter on the test-mode USB mock, incremented on every OUT control transfer and `bulk_write` | additive, test-mode only | none -- these are test-harness classes with no production caller |
 
-v10 adds the slide holder (issue #70), three more hunks in shared code:
+v10 adds the slide holder (issue #70), with these changes in shared code:
 
 | file | change | class | effect on other ASICs |
 |---|---|---|---|
