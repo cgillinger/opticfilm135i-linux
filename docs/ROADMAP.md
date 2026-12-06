@@ -383,7 +383,12 @@ poll timeouts); the contributor's unit done 2026-11-15 on master
 timeouts). (5) The contributor's two held patches (logging, load-guidance
 text, PR #84, draft): rebased onto the v9 tip and held; review notes in
 the PR thread. Limitation 9 of the submission ("strip holder only") is
-rewritten only after (4).
+rewritten only after (4). **2026-12-06: revision v10 is prepared offline
+and NOT pushed**: v9 plus the contributor's two patches (logging,
+load-guidance text), as accepted, and the slide holder as one commit; the
+export is in `sane/wp3-package/` (README) and limitation 9 is rewritten in
+`docs/sane-wp3-submission.md`. Pushing it to the merge request is the
+owner's decision.
 
 ---
 

@@ -6,6 +6,20 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
+- **SANE submission revision v10 prepared offline, NOT pushed.** v9 (the
+  seven commits keep their ids, nothing rebased) plus three commits: the
+  contributor's two accepted patches (log what the magazine load saw when a
+  program op fails; tell the operator when to take the magazine out, with
+  a next step when the load fails, and a `FILM MAGAZINE (GL126)` man page
+  section) and "genesys: GL126, the slide holder" (the `holder` option, the
+  slide ledger and travel bound, a man page paragraph that for a slide the
+  backend delivers the whole overscan window and leaves cropping to the
+  frontend). `sane/` carries the same code, `gl126-integration.patch` now
+  also carries the man page, and `sane/wp3-package/` is re-exported as ten
+  patches and a new bundle; limitation 9 of the submission is rewritten.
+  The slide path has run on two units at 600 dpi (Test 125, the external
+  report of 2026-11-15); the two contributor patches are offline only.
+
 - **External report, the SANE slide path on the second unit (test log,
   2026-11-15).** bearyjd ran the `holder` option build (master `4efb5bc`)
   with mounted slides: load, openings 1 and 4 at 600 dpi, eject; FEEDL

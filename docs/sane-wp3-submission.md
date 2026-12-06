@@ -14,6 +14,20 @@ list. Submitted is not accepted: whether and when anything is merged is
 the maintainers' decision. The completion of B2 is recorded in
 `docs/ROADMAP.md`.
 
+**Revision v10 (prepared offline 2026-12-06) is NOT pushed.** It is v9
+with three commits on top, so nothing is rebased and the base and the
+seven v9 commits keep their ids: two patches from bearyjd (PR #84, author
+kept: log what the magazine load saw when a program op fails; tell the
+operator when to take the magazine out and push it back in, with a next
+step in the load failure message and a `FILM MAGAZINE (GL126)` section in
+the man page), and "genesys: GL126, the slide holder" (a `holder` option,
+`strip` by default or `slide`, with the slide ledger and the slide travel
+bound; issue #70). Whether and when it is pushed to the merge request is
+the owner's decision. The slide path has run on two units at 600 dpi
+(`docs/test-log.md`, Test 125 and the external report of 2026-11-15); the
+two bearyjd patches have only been built and checked offline. Export and
+its verification: `sane/wp3-package/README.md`.
+
 **Revision v9 (prepared 2026-11-05) was pushed to the merge request on
 2026-11-08** by the owner from the `sane-wp3-v9` worktree (`git push fork
 wp3-gl126-submission-v9:wp3-gl126-submission-v5 --force-with-lease`,
@@ -132,6 +146,7 @@ has not started and nothing is merged. §1 has the details.
 | | |
 |---|---|
 | v7 (pushed 2026-10-13) | branch `wp3-gl126-submission-v7`, worktree `~/Dokument/Github/sane-wp3-v7`, base `a8676a6f7d21adf5137936a3b406fbde70795220`, 5 commits, tip `cf21d4327b86ec768c1dbfda25451052c994ee47`, tree `f2a530c170b91065c7b5f8b60b71e4aa73af4257` |
+| v10 (prepared 2026-12-06, NOT pushed) | branch `wp3-gl126-submission-v10`, worktree `~/Dokument/Github/sane-wp3-v10`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 10 commits (the seven of v9 with their ids, plus the two of bearyjd and the slide holder), tip `TIPCOMMIT`, tree `TIPTREE` |
 | v9 (pushed 2026-11-08) | branch `wp3-gl126-submission-v9`, worktree `~/Dokument/Github/sane-wp3-v9`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 7 commits (the five of v8 with their ids, plus `8f409b42c` and `18bea9b32`), tip `18bea9b3242d0f099155a6be761273dca55132bb`, tree `60c3bff8768a39b201a2dd0282e733a45273a7de` |
 | v8 (pushed 2026-10-16) | branch `wp3-gl126-submission-v8`, worktree `~/Dokument/Github/sane-wp3-v8`, base `59d255866046e5909208b3da3a6911dd2896a7ec`, 5 commits (`ac80e0a82`, `787f03718`, `506f5898e`, `cfb390a6d`, `94628f3f2`), tip `94628f3f2f538b7bc215d90d65ef1f92ff5dae6a`, tree `ab97f45fcb35d812262216f815423f3716a0159a` |
 | Branch | `wp3-gl126-submission-v6` (local name; pushed 2026-10-02 to the merge request, whose source branch in the fork is still named `wp3-gl126-submission-v5` but holds these v6 commits) |
@@ -533,13 +548,23 @@ Rewritten 2026-09-28 to that standard.*
    vendor's own rendering and has not been traced to any code
    (the analysis is in the companion repository). Nothing in this series depends
    on it.
-9. **Strip holder only.** The backend supports the 35 mm film-strip
-    holder (frames 1 to 6). The four-slide holder that ships with the
-    scanner and Plustek's optional panoramic holder are not supported:
-    the backend has no slide positioning and no long-scan mode, and
-    neither holder has been scanned through it. The slide holder has
-    only been tried with the companion driver, with one mounted slide
-    in one position.
+9. **Two holders: the film strip holder and the mounted-slide holder.**
+   The `holder` option (`strip`, the default, or `slide`) selects which
+   one is in the magazine; with `slide`, `frame` counts its four openings.
+   The strip holder (frames 1 to 6) is the original path. The slide path
+   has run on hardware on two units, at 600 dpi only: load, opening 1,
+   opening 4 and eject, with FEEDL 6236 and 59471 as tabled and no poll
+   timeouts (`docs/test-log.md`, Test 125 and the external report of
+   2026-11-15); those runs used the same GL126 sources built in a
+   development tree on an older upstream base, not the series' own
+   build. Not run on hardware: openings 2 and 3, the other dual-light
+   profiles (1200, 2400, 7200 dpi, 3600 dpi with infrared), and the
+   refusals through `scanimage`. The slide holder needs a dual-light
+   profile; plain 3600 dpi is refused before anything is written. The
+   backend delivers the whole overscan window of the opening and does
+   not crop (limitation 2). Plustek's optional panoramic holder is not
+   supported: the backend has no long-scan mode and that holder has not
+   been scanned through it.
 
 ## 8. Changes to shared genesys code, hunk by hunk
 
@@ -649,6 +674,15 @@ after Test 92 verified the flow on hardware.
 | `genesys.cpp`, `set_option_value` (new `case OPT_LOAD_FILM` body, new `case OPT_CHECK_STATUS`) | `OPT_LOAD_FILM`'s case now calls `gl126::magazine_load_film()` (was `magazine_release()`, a plain rename of the C++ function it forwards to -- the case's own three lines are otherwise the same shape); `OPT_CHECK_STATUS`'s case calls `gl126::magazine_check_status()` and sets `SANE_INFO_RELOAD_OPTIONS`, the same pattern the other two film buttons already use | additive (a new case in a switch shared by every ASIC, reached only when `option == OPT_CHECK_STATUS`; unreachable elsewhere since the option is `SANE_CAP_INACTIVE` there) | none |
 | `test_scanner_interface.{h,cpp}` | GL126's test-mode constructor now also seeds regs `0x3b`/`0x3c` to `0x00`, alongside the pre-existing `0x01`/`0x101` seeds; **review round two (finding F)**: every `write_*` method (`write_register`, `write_registers`, `write_0x8c`, `bulk_write_data`, `write_buffer`, `write_gamma`, `write_ahb`, `write_fe_register`) now increments a counter, exposed as `write_count()` alongside the pre-existing `out_transfer_count()`; a new `seed_register()` writes the cache directly, uncounted, for test setup | gated (the register seeds, `AsicType::GL126` branch only) / additive, test-mode only (the counter and `seed_register()`) | none -- test-mode-only, no other ASIC's branch touched, no production caller |
 | `test_usb_device.{h,cpp}` (in commit 2 of the series since v3) | a small `out_transfer_count()` counter on the test-mode USB mock, incremented on every OUT control transfer and `bulk_write` | additive, test-mode only | none -- these are test-harness classes with no production caller |
+
+v10 adds the slide holder (issue #70), three more hunks in shared code:
+
+| file | change | class | effect on other ASICs |
+|---|---|---|---|
+| `genesys.h` | one new `Genesys_Option` value, `OPT_HOLDER`, inserted between `OPT_CHECK_STATUS` and `OPT_FRAME`; `Genesys_Scanner::holder` (string, `"strip"`) | additive | option **indices** from `OPT_FRAME` onward shift by one more, for every model, the same class of change as the additions above; addressed by name, `SANE_CAP_INACTIVE` on every other ASIC |
+| `genesys.cpp` | the `holder` string option (declared, listed as inactive on every other ASIC), its get and set cases (switching swaps the `frame` range between 1-6 and 1-4 and announces `SANE_INFO_RELOAD_OPTIONS \| SANE_INFO_RELOAD_PARAMS`), and `settings.slide_holder` set in `calculate_scan_settings` | gated (inactive elsewhere) | none |
+| `settings.h` | `Genesys_Settings::slide_holder` (default false) | additive field with a default | none, no shared code reads it |
+| `doc/sane-genesys.man` | a `FILM MAGAZINE (GL126)` section (from bearyjd's text patch) and a paragraph on the `holder` option | documentation | none |
 
 **Rationale for the register-seed and counter additions.** Both are
 test-harness fixes needed by the new offline suite

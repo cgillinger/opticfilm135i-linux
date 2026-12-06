@@ -1,16 +1,63 @@
 # WP-3 package — the exact SANE submission series, exported
 
-**Status: revision v9 prepared 2026-11-05, pushed 2026-11-08.** The merge
-request (!1032, <https://gitlab.com/sane-project/backends/-/merge_requests/1032>)
-holds v9 (fork source branch `wp3-gl126-submission-v5`, tip `18bea9b32`;
-open, no conflicts, fork pipeline 8/8 green, checked 2026-11-08). v9 is v8 with two
-commits added on top; the five v8 commits keep their ids and the base is
-unchanged, so nothing is rebased. The series is exactly the repository's
-`sane/` (the nine `gl126_*` files and `gl126-integration.patch`) with the
-two exposure-time edits described under v7, as seven commits in two forms
-that recreate it without manual reconstruction.
+**Status: revision v10 prepared 2026-12-06, offline, NOT pushed.** The
+merge request (!1032, <https://gitlab.com/sane-project/backends/-/merge_requests/1032>)
+still holds v9 (fork source branch `wp3-gl126-submission-v5`, tip
+`18bea9b32`). v10 is v9 with three commits added on top: the seven v9
+commits keep their ids and the base is unchanged, so nothing is rebased
+and v10 is a fast-forward of v9. Whether and when v10 is pushed is the
+owner's decision; nothing has been sent anywhere. The series is exactly
+this repository's `sane/` (the nine `gl126_*` files and
+`gl126-integration.patch`) with the two exposure-time edits described
+under v7, as ten commits in two forms that recreate it without manual
+reconstruction.
 
-## Why v9 exists
+## Why v10 exists
+
+- **Commit 8, from bearyjd (PR #84, author kept):** "log what the
+  magazine load saw when a program op fails". On one unit "Load film"
+  fails after the magazine edge and the settle, and the log could not say
+  why. The patch logs, at DBG_info, values the code already reads: the
+  reg 0x101 poll the edge was seen on, the registers checked after the
+  settle, the reg 0x32 value LOAD's op 0 reads, and, when a magazine
+  program op fails, the polls of that program before it and the poll that
+  timed out (`RunResult` gains `timed_out`). Log text and in-memory
+  bookkeeping only.
+- **Commit 9, from bearyjd (PR #84, author kept):** "tell the operator
+  when to take the magazine out and push it back in; give a next step
+  when the load fails". One more `DBG` line when the edge wait starts, a
+  "Next step" sentence in the load failure message, and a `FILM MAGAZINE
+  (GL126)` section in `doc/sane-genesys.man`. Text only.
+- **Commit 10, the slide holder (issue #70):** a string option `holder`
+  (`strip`, the default, or `slide`) in the Film group, right before
+  `frame`. With `slide`, `frame` counts the four openings (the range
+  swaps between 1-6 and 1-4, RELOAD_OPTIONS | RELOAD_PARAMS); the pass is
+  positioned and sized from a generated slide ledger
+  (`<KEY>_SLIDES[4]` per dual-light profile, `Profile::slides`, null for
+  plain 3600 dpi) with the same POSITION program and move as the strip;
+  for the slide holder FEEDL plus the wire travel must also stay inside
+  the existing ceiling. An opening outside 1-4 and the slide holder at
+  plain 3600 dpi are refused before anything is written. The man page
+  gets a paragraph on `holder` in the section commit 9 adds, saying that
+  for a slide the backend delivers the whole overscan window and leaves
+  cropping to the frontend. The commit carries a `Co-authored-by` line for
+  bearyjd, whose PR #86 made the ledger and its generator.
+
+bearyjd's two messages are verbatim; neither contained a line referring
+to an assistant session, so nothing was removed. Commits 8 and 9 add,
+remove or reorder no `sanei_usb` call, register read or write, sleep,
+wait, poll budget or timing constant (checked by reading the added and
+removed lines of both patches: the only removed lines are one `DBG`
+format and one error text; no added line touches `dev->interface`).
+
+Every GL126 file in the v10 tree is byte-identical to this repository's
+`sane/` except `gl126.cpp`, which keeps the v7 divergence (the
+`exposure_lperiod` assignment, and the comment above it, exist only in
+`sane/`). `sane/gl126-integration.patch` carries the slide holder's
+non-GL126 parts (`genesys.cpp`, `genesys.h`, `settings.h`) and, since
+v10, the man page changes (base `1d47d7c`).
+
+## History: why v9 existed (the series before v10)
 
 On a fast host the backend, like the companion driver before it, armed
 the next calibration acquisition while the previous one was still
@@ -33,9 +80,8 @@ backend had never been run there. Commit 6 (commit 7 follows below):
   (`gl126_ops.cpp`), so a control read that returns no data is never
   taken for the awaited state.
 
-Every GL126 file in the v9 tree is byte-identical to this repository's
-`sane/` except `gl126.cpp`, which keeps the v7 divergence (the
-`exposure_lperiod` assignment exists only in `sane/`).
+In the v9 tree every GL126 file was byte-identical to this repository's
+`sane/` of that day except `gl126.cpp` (the v7 divergence, see below).
 
 Commit 7 changes comments only. `gl126.cpp`, `gl126.h` and
 `gl126_registers.h` started as copies of the gl124 files and named only
@@ -82,17 +128,20 @@ clone is based on the older upstream).
 
 | file | what |
 |---|---|
-| `wp3-gl126-submission.bundle` | `git bundle` of the series, `59d255866..wp3-gl126-submission-v9`. Preserves the exact commit ids. |
+| `wp3-gl126-submission.bundle` | `git bundle` of the series, `59d255866..wp3-gl126-submission-v10`. Preserves the exact commit ids. |
 | `0001-genesys-add-support-for-the-GL126-ASIC.patch` | commit 1 |
 | `0002-genesys-add-the-Plustek-OpticFilm-135i-07b3-1436.patch` | commit 2 |
 | `0003-genesys-frame-selection-and-magazine-handling-for-th.patch` | commit 3 |
 | `0004-genesys-document-the-GL126-and-the-OpticFilm-135i.patch` | commit 4 |
 | `0005-genesys-GL126-cold-start-restore-the-reg-0x32-write-.patch` | commit 5 |
-| `0006-genesys-GL126-wait-for-the-scanner-to-stop-after-eac.patch` | commit 6 (new in v9) |
-| `0007-genesys-GL126-name-the-gl124-files-the-GL126-files-d.patch` | commit 7 (new in v9, comments only) |
+| `0006-genesys-GL126-wait-for-the-scanner-to-stop-after-eac.patch` | commit 6 |
+| `0007-genesys-GL126-name-the-gl124-files-the-GL126-files-d.patch` | commit 7 (comments only) |
+| `0008-genesys-GL126-log-what-the-magazine-load-saw-when-a-.patch` | commit 8 (new in v10, bearyjd, log text) |
+| `0009-genesys-GL126-tell-the-operator-when-to-take-the-mag.patch` | commit 9 (new in v10, bearyjd, text) |
+| `0010-genesys-GL126-the-slide-holder.patch` | commit 10 (new in v10) |
 
-Patches 1 to 5 differ from the v8 export only in their numbering
-(`n/7`) and the git version line.
+Patches 1 to 7 differ from the v9 export only in their numbering
+(`n/10`) and the git version line.
 
 ## Revisions
 
@@ -109,16 +158,38 @@ branch 'various_fix_warnings' into 'master'", `origin/master` as fetched
 | 5 | `94628f3f2f538b7bc215d90d65ef1f92ff5dae6a` | `ab97f45fcb35d812262216f815423f3716a0159a` | genesys: GL126 cold start, restore the reg 0x32 write between moves 2 and 3 |
 | 6 | `8f409b42c0da6c07e735d778497cd02cb97528d3` | `43df73bdcf2e1449699fa07b13badf43ad7514ae` | genesys: GL126, wait for the scanner to stop after each calibration acquisition |
 | 7 | `18bea9b3242d0f099155a6be761273dca55132bb` | `60c3bff8768a39b201a2dd0282e733a45273a7de` | genesys: GL126, name the gl124 files the GL126 files derive from |
+| 8 | `4aee8dff60c07b9079a6ab4de8d6d770615f492f` | `af3dc553602f493f902274fd49f1141153a96ee4` | genesys: GL126, log what the magazine load saw when a program op fails |
+| 9 | `e671f07f1bfa857be5c4b9bc5bc7c4ef4af748d0` | `ce2b9a62e7df014fed86a0855409352f12a3ae50` | genesys: GL126, tell the operator when to take the magazine out and push it back in; give a next step when the load fails |
+| 10 | `4a6b1b4da01af06e34d333d953f405c8492ef5da` | `2d7efbcf97f7cca62b83fad7c19be92e1e62efaa` | genesys: GL126, the slide holder |
 
-The tip tree `60c3bff8…` is the identity of the package (the tree after
-commit 6, `43df73bd…`, is the code the second unit's test refers to;
-commit 7 adds comments only): any route below
-that ends on that tree has recreated it exactly. v8 was tip
-`94628f3f2f53…`, tree `ab97f45fcb35…`; v7 was tip
+The tip tree `2d7efbcf…` is the identity of the package: any route below
+that ends on that tree has recreated it exactly. v9 was tip `18bea9b32…`,
+tree `60c3bff8…`; v8 tip `94628f3f2f53…`, tree `ab97f45fcb35…`; v7 tip
 `cf21d4327b86…`, tree `f2a530c170b9…`; v6 tip `ec21b712f1c1…`, tree
 `83568e8e8eaf…`.
 
-### Hardware evidence, and whether it applies
+### Hardware evidence for v10, and whether it applies
+
+- **Commit 10 (slide holder): run on hardware on two units, at 600 dpi
+  only, with the GL126 sources built in the development tree (older
+  upstream base, integration patch applied), not with this series' own
+  build.** The developer's unit (`docs/test-log.md`, Test 125,
+  2026-11-09): cold start, load, opening 1 (a mounted slide) and opening
+  4 (empty), eject; FEEDL 6236 and 59471 as tabled, 1960 lines and
+  10 301 760 raw bytes per pass, no poll timeouts. The second unit
+  (bearyjd, issue #70, test-log external report of 2026-11-15): the same
+  steps, the same FEEDL values, line and byte counts, no poll timeouts.
+  **Not run on hardware:** openings 2 and 3, the other dual-light
+  profiles (1200, 2400, 7200 dpi, 3600 dpi with infrared), the refusals
+  (opening 0 or 5, plain 3600 dpi) through `scanimage`, and this series'
+  own build with the holder option. The refusals and the geometry are
+  covered by the offline suites.
+- **Commits 8 and 9: offline only, not run on hardware.** The log lines
+  and the failure text have never been seen from a real load; bearyjd
+  offered one `scanimage` run on his unit when told which build to use.
+- Commits 1 to 7: see the v9 evidence below (unchanged by v10).
+
+### Hardware evidence of v9 (history)
 
 **The v9 sources have run on hardware on two units.** On the
 developer's unit (`docs/test-log.md`, Test 118, 2026-11-05): a cold load, frame 1 at
@@ -191,10 +262,10 @@ Either route needs a clone of sane-backends containing the base commit.
 ```
 git clone https://gitlab.com/sane-project/backends.git sane-backends
 cd sane-backends
-git fetch /path/to/wp3-gl126-submission.bundle wp3-gl126-submission-v9
+git fetch /path/to/wp3-gl126-submission.bundle wp3-gl126-submission-v10
 git checkout -b wp3-gl126-submission FETCH_HEAD
-git rev-parse HEAD            # 18bea9b3242d0f099155a6be761273dca55132bb
-git rev-parse HEAD^{tree}     # 60c3bff8768a39b201a2dd0282e733a45273a7de
+git rev-parse HEAD            # 4a6b1b4da01af06e34d333d953f405c8492ef5da
+git rev-parse HEAD^{tree}     # 2d7efbcf97f7cca62b83fad7c19be92e1e62efaa
 ```
 
 **Route B — the patches (same trees, new commit ids):**
@@ -203,8 +274,8 @@ git rev-parse HEAD^{tree}     # 60c3bff8768a39b201a2dd0282e733a45273a7de
 git clone https://gitlab.com/sane-project/backends.git sane-backends
 cd sane-backends
 git checkout -b wp3-gl126-submission 59d255866
-git am /path/to/000[1-7]-*.patch
-git rev-parse HEAD^{tree}     # 60c3bff8768a39b201a2dd0282e733a45273a7de
+git am /path/to/00[01][0-9]-*.patch
+git rev-parse HEAD^{tree}     # 2d7efbcf97f7cca62b83fad7c19be92e1e62efaa
 ```
 
 The bundle's one prerequisite is `59d255866…` (`git bundle verify`, run
@@ -220,12 +291,12 @@ From the recreated branch, nothing from this repository is needed:
 make -j8 -C lib
 make -j8 -C sanei
 make -j8 -C backend libsane-genesys.la
-nm -D backend/.libs/libsane-genesys.so | grep -c gl126     # 105
+nm -D backend/.libs/libsane-genesys.so | grep -c gl126     # 106
 ```
 
 Note on the SONAME: sane-backends' `autogen.sh` patches libtool
 (`patches/ltmain.sh.patch`) so that every backend plugin carries the
-SONAME `libsane.so.1`; the v7, v8 and v9 builds have it. The v6 and development
+SONAME `libsane.so.1`; the v7 to v10 builds have it. The v6 and development
 builds carry `libsane-genesys.so.1` (the patch had not taken there), as
 does Fedora's packaged plugin. The installed backend is loaded by absolute
 path, so the SONAME does not matter to the dll; it did matter to this
@@ -235,43 +306,44 @@ put a shim directory (`libsane.so.1` -> the built plugin) first on the
 probe's rpath, so they test the build they were pointed at under either
 SONAME.
 
-## Verification of this export (v9, 2026-11-05)
+## Verification of this export (v10, 2026-12-06)
 
-Offline, with no scanner contact, in the worktree `sane-wp3-v9`.
+Offline, with no scanner contact, in the worktree `sane-wp3-v10`.
 
 | check | result |
 |---|---|
-| Standalone build on `59d255866` + the seven commits (`autogen`, `configure --sysconfdir=/etc`, `lib`, `sanei`, `backend/libsane-genesys.la`, `-j8`), gcc | exit 0, **0 compiler warnings** |
-| exported symbols | **105** mentioning `gl126` (as v8) |
-| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at that build (all offline suites, including the three backend suites linked against it) | FULL VERIFICATION PASSED, 733 tests, 0 skipped (backend suites 7 + 6 + 42) |
-| clang build of the genesys backend in the project's CI image (`registry.gitlab.com/sane-project/ci-envs:fedora-39-clang`, clang 17.0.1, `CXXFLAGS=-Werror`; `lib`, `sanei`, `backend/libsane-genesys.la`) | exit 0, 0 warnings |
-| upstream `genesys_unit_tests` in the same container (`make -C testsuite/backend/genesys check`) | PASS (1/1) |
+| Standalone build on `59d255866` + the ten commits (`autogen`, `configure --sysconfdir=/etc`, `lib`, `sanei`, `backend/libsane-genesys.la`, `-j8`), gcc | exit 0, **0 compiler warnings** (`lib`, `sanei`, `backend` logs) |
+| exported symbols (`nm -D backend/.libs/libsane-genesys.so \| grep -c gl126`) | **106** (v9: 105; one more from the new logging helpers) |
+| upstream `genesys_unit_tests` (`make -C testsuite/backend/genesys check`) | PASS (1/1) |
 | upstream `tools/style-check.sh` on the changed files | exit 0 |
-| Route A: fetch from the bundle in a clean clone | tip `18bea9b3…`, tree `60c3bff8…`, identical |
-| Route B: `git am` of the seven patches onto `59d255866` in a clean clone | tree `60c3bff8…`, identical |
+| clang build of the genesys backend in the project's CI image (`registry.gitlab.com/sane-project/ci-envs:fedora-39-clang`, clang 17.0.1, `CXXFLAGS=-Werror`; `lib`, `sanei`, `backend/libsane-genesys.la`), on the Route B clone, then the genesys unit tests there | build exit 0, no warning (`-Werror`); unit tests PASS (1/1) |
+| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at the gcc build above (all offline suites, including the backend suites linked against it) | FULL VERIFICATION PASSED, 814 tests, 0 skipped (backend suites: ops 52, geometry 10, open_params 8, calibration cache 6, magazine 43, mark 7, install 21) |
+| Route A: fetch from the bundle in a clean clone | tip `4a6b1b4d…`, tree `2d7efbcf…`, identical |
+| Route B: `git am` of the ten patches onto `59d255866` in a clean clone | tree `2d7efbcf…`, identical |
 | symlinks in the recreated tree | 0 |
-| the GL126 files against this repository's `sane/` | byte-identical except `gl126.cpp` (the v7 divergence only) |
+| the GL126 files against this repository's `sane/` | byte-identical except `gl126.cpp` (the v7 divergence only: the `exposure_lperiod` assignment and the comment above it) |
+| commits 8 and 9 against the "no transfer, wait or timing change" claim | no `sanei_usb`/register/wait/poll/budget line added, removed or reordered (the removed lines are one `DBG` format and one error text) |
+| the non-GL126 parts of `sane/gl126-integration.patch` applied to `1d47d7c` | man page byte-identical to the v10 tree's `doc/sane-genesys.man`; `genesys.cpp`, `genesys.h`, `settings.h` as before the man page was added |
 
-All checks above were run on the final seven-commit tip (tree
-`60c3bff8…`). Commit 6's message was reworded and given a
-`Co-authored-by` line for bearyjd after its first export; its tree
-(`43df73bd…`) did not change.
-
-Not run for v9: the full replay of the upstream `make-dist` and compile
+All checks above were run on the final ten-commit tip (tree `2d7efbcf…`).
+Not run for v10: the full replay of the upstream `make-dist` and compile
 jobs (only the genesys backend was built with clang), `make distcheck`,
-`tstbackend` (any level), and `scanimage` against the v9 tree's own
-build. The fork's pipeline ran them on the pushed branch on 2026-11-08
-(pipeline 3041799540: make-dist, make-distcheck and the six compile jobs,
-all passed).
+`tstbackend` (any level), `scanimage` against the v10 tree's own build,
+and any fork pipeline (nothing is pushed).
 
 ## What was pushed, and from where
+
+v10 has not been pushed anywhere (2026-12-06). It exists as the local
+branch `wp3-gl126-submission-v10` in the `sane-wp3-v10` worktree of the
+sane-backends clone and as this package. If the owner decides to push it,
+the update of the merge request's source branch is a fast-forward of v9.
 
 v9 was pushed on 2026-11-08 by the owner, by hand, from the `sane-wp3-v9`
 worktree to his fork's branch `wp3-gl126-submission-v5`
 (`--force-with-lease`, `94628f3f2..18bea9b32`, a fast-forward since v9
 descends from v8). The merge request picked the new head up by itself and
-the fork pipeline passed (8/8). The package here is the same seven
-commits.
+the fork pipeline passed (8/8). The v9 package was the same seven
+commits; v10 keeps them as its first seven.
 
 v8 was pushed on 2026-10-16 by the owner, by hand, from the
 `sane-wp3-v8` worktree to his fork's branch `wp3-gl126-submission-v5`
