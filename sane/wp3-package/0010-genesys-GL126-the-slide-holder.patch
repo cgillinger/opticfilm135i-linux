@@ -1,0 +1,853 @@
+From 4a6b1b4da01af06e34d333d953f405c8492ef5da Mon Sep 17 00:00:00 2001
+From: Christian Gillinger <christian.gillinger@gmail.com>
+Date: Sun, 6 Dec 2026 11:25:54 +0100
+Subject: [PATCH 10/10] genesys: GL126, the slide holder
+
+Until now the backend positioned only for the film strip holder (frames
+1 to 6). The scanner also ships a holder for mounted slides, four openings
+on a 62.6 mm pitch, that moves through the same load, transport and eject.
+Add it.
+
+- A string option "holder", "strip" (the default, and the behaviour before
+  the option existed) or "slide", in the Film group right before "frame".
+  With "slide", "frame" counts the openings: its range swaps between 1-6
+  and 1-4, a higher frame is pulled down to the new maximum, and the
+  change is announced with RELOAD_OPTIONS | RELOAD_PARAMS. The option is
+  inactive on every other chip.
+- gl126_tables gets a slide ledger next to the strip ledger: four entries
+  per dual-light profile (600, 1200, 2400, 7200 dpi and 3600 dpi with
+  infrared), generated from the same geometry as the strip's. Plain 3600
+  dpi has none, as its window clips a mounted slide.
+- Positioning uses the same POSITION program and the same move as for the
+  strip; only the FEEDL target and the window come from the slide ledger.
+  For the slide holder the FEEDL plus the wire travel must also stay
+  inside the existing FEEDL ceiling. An opening outside 1-4, and the slide
+  holder at plain 3600 dpi, are refused before anything is written.
+  Reporting scan parameters stays tolerant of that last request so that
+  changing an option never throws; sane_start refuses.
+- doc/sane-genesys.man describes the option. For a slide the backend
+  delivers the whole overscan window of the opening; it does not crop.
+  Cropping is left to the frontend.
+
+Nothing changes for the strip holder: no transfer, wait or budget differs,
+and the option's default is the old behaviour.
+
+Run on hardware at 600 dpi, load, opening 1, opening 4, eject: on the
+developer's unit (docs/test-log.md, Test 125, with a mounted slide in
+opening 1 and opening 4 empty) and on a second unit (the owner of that
+unit reported the same run on 2026-11-15, mounts in openings 1-3, opening
+4 empty). FEEDL 6236 and 59471 as tabled, 1960 lines and 10301760 raw bytes
+per pass, no poll timeouts, no exceptions. Those runs used the same
+GL126 sources built in the development tree on an older upstream base,
+not this series' tree itself.
+
+Not run on hardware: openings 2 and 3, the other dual-light profiles,
+this series' own build with the slide holder, and a refusal (opening 0 or
+5, or plain 3600 dpi) through scanimage; the refusals are covered by the
+offline probes only.
+
+The slide ledger and its generator are bearyjd's design.
+
+Co-authored-by: bearyjd <28201062+bearyjd@users.noreply.github.com>
+---
+ backend/genesys/genesys.cpp      |  79 ++++++++++++++++++-
+ backend/genesys/genesys.h        |  23 +++---
+ backend/genesys/gl126.cpp        | 126 ++++++++++++++++++++++++-------
+ backend/genesys/gl126.h          |  11 +++
+ backend/genesys/gl126_ops.cpp    | 101 ++++++++++++++++++++-----
+ backend/genesys/gl126_ops.h      |  55 ++++++++++++--
+ backend/genesys/gl126_tables.cpp |  52 +++++++++++--
+ backend/genesys/gl126_tables.h   |   3 +
+ backend/genesys/settings.h       |   7 +-
+ doc/sane-genesys.man             |  16 ++++
+ 10 files changed, 401 insertions(+), 72 deletions(-)
+
+diff --git a/backend/genesys/genesys.cpp b/backend/genesys/genesys.cpp
+index ff19abcca..58956801f 100644
+--- a/backend/genesys/genesys.cpp
++++ b/backend/genesys/genesys.cpp
+@@ -169,6 +169,27 @@ static const SANE_Range gl126_frame_range = {
+     1                              // quantization
+ };
+ 
++// GL126: the "frame" option's range while the "holder" option is
++// "slide": the four openings of the mounted-slide holder (62.6 mm pitch,
++// measured), from gl126::kSlideOpeningMax, the same way.
++static const SANE_Range gl126_slide_range = {
++    1,                             // minimum
++    gl126::kSlideOpeningMax,       // maximum
++    1                              // quantization
++};
++
++// GL126: the "holder" option's values. Untranslated on purpose, like the
++// magazine status values (libksane matches a string-list option's value
++// against the translated text, Test 91); "strip" is the default and the
++// behaviour before the option existed.
++#define GL126_HOLDER_STRIP "strip"
++#define GL126_HOLDER_SLIDE "slide"
++static const SANE_String_Const gl126_holder_list[] = {
++    GL126_HOLDER_STRIP,
++    GL126_HOLDER_SLIDE,
++    nullptr
++};
++
+ static const SANE_Range expiration_range = {
+   -1,	        /* minimum */
+   30000,	/* maximum */
+@@ -4360,6 +4381,7 @@ static Genesys_Settings calculate_scan_settings(Genesys_Scanner* s)
+ 
+     settings.expiration_time = s->expiration_time;
+     settings.frame = static_cast<unsigned>(s->frame);
++    settings.slide_holder = (s->holder == "slide");
+ 
+     return settings;
+ }
+@@ -4920,14 +4942,40 @@ static void init_options(Genesys_Scanner* s)
+   s->opt[OPT_CHECK_STATUS].size = 0;
+   s->opt[OPT_CHECK_STATUS].constraint_type = SANE_CONSTRAINT_NONE;
+ 
++  /* GL126 (OpticFilm 135i): which holder sits in the magazine. The film
++     strip holder (six frames, the default and the only holder before
++     this option existed) or the mounted-slide holder (four openings on
++     a 62.6 mm pitch, measured on both units). The transport, the load
++     and the eject are the same for both; what changes is the ledger the
++     frame number is positioned from, and so the "frame" option's range
++     (1-6 or 1-4, swapped below in set_option_value). The slide holder
++     needs a dual-light profile (600, 1200, 2400 or 7200 dpi, or 3600 dpi
++     with infrared): plain 3600 dpi has no slide ledger, and a scan asked
++     that way is refused before anything is written. Inactive on every
++     other chip. */
++  s->opt[OPT_HOLDER].name = "holder";
++  s->opt[OPT_HOLDER].title = SANE_I18N ("Holder");
++  s->opt[OPT_HOLDER].desc = SANE_I18N ("Which holder is in the magazine: the film strip holder "
++                                        "(frames 1-6) or the mounted-slide holder (openings "
++                                        "1-4; needs 600, 1200, 2400 or 7200 dpi, or 3600 dpi "
++                                        "with infrared). Frame then counts openings.");
++  s->opt[OPT_HOLDER].type = SANE_TYPE_STRING;
++  s->opt[OPT_HOLDER].unit = SANE_UNIT_NONE;
++  s->opt[OPT_HOLDER].size = max_string_size (gl126_holder_list);
++  s->opt[OPT_HOLDER].constraint_type = SANE_CONSTRAINT_STRING_LIST;
++  s->opt[OPT_HOLDER].constraint.string_list = gl126_holder_list;
++  s->holder = GL126_HOLDER_STRIP;
++
+   /* GL126 (OpticFilm 135i): frame selection. The unit scans one frame of
+      the loaded strip per pass, reached by an absolute feed from home; the
+-     scan area options do not apply (the frame's geometry is fixed). Inactive
+-     on every other chip. */
++     scan area options do not apply (the frame's geometry is fixed). With
++     the slide holder the number is the opening (1-4). Inactive on every
++     other chip. */
+   s->opt[OPT_FRAME].name = "frame";
+   s->opt[OPT_FRAME].title = SANE_I18N ("Frame");
+   s->opt[OPT_FRAME].desc = SANE_I18N ("Frame of the film strip to scan (1-6, counted from the "
+-                                       "end inserted first).");
++                                       "end inserted first), or, with the slide holder, the "
++                                       "opening (1-4).");
+   s->opt[OPT_FRAME].type = SANE_TYPE_INT;
+   s->opt[OPT_FRAME].unit = SANE_UNIT_NONE;
+   s->opt[OPT_FRAME].constraint_type = SANE_CONSTRAINT_RANGE;
+@@ -4940,6 +4988,7 @@ static void init_options(Genesys_Scanner* s)
+       s->opt[OPT_LOAD_FILM].cap |= SANE_CAP_INACTIVE;
+       s->opt[OPT_EJECT_FILM].cap |= SANE_CAP_INACTIVE;
+       s->opt[OPT_CHECK_STATUS].cap |= SANE_CAP_INACTIVE;
++      s->opt[OPT_HOLDER].cap |= SANE_CAP_INACTIVE;
+       s->opt[OPT_FRAME].cap |= SANE_CAP_INACTIVE;
+   }
+ 
+@@ -5991,6 +6040,9 @@ static void get_option_value(Genesys_Scanner* s, int option, void* val)
+                       text.c_str());
+         break;
+     }
++    case OPT_HOLDER:
++        std::strcpy(reinterpret_cast<char*>(val), s->holder.c_str());
++        break;
+     case OPT_FRAME:
+         *reinterpret_cast<SANE_Word*>(val) = s->frame;
+         break;
+@@ -6302,6 +6354,27 @@ static void set_option_value(Genesys_Scanner* s, int option, void *val, SANE_Int
+             }
+             break;
+         }
++        case OPT_HOLDER: {
++            /* Switching holders swaps the "frame" option's range (1-6
++               for the strip, 1-4 for the slide holder) and pulls a frame
++               number above the new maximum down to it, so the next Scan
++               never carries a frame the holder does not have (the
++               backend would refuse it before any write anyway). The
++               constraint change is a RELOAD_OPTIONS for the frontend. */
++            std::string holder = reinterpret_cast<const char*>(val);
++            if (holder != s->holder) {
++                s->holder = holder;
++                bool slide = (s->holder == GL126_HOLDER_SLIDE);
++                s->opt[OPT_FRAME].constraint.range = slide ? &gl126_slide_range
++                                                           : &gl126_frame_range;
++                if (s->frame > s->opt[OPT_FRAME].constraint.range->max) {
++                    s->frame = s->opt[OPT_FRAME].constraint.range->max;
++                }
++                calc_parameters(s);
++                *myinfo |= SANE_INFO_RELOAD_OPTIONS | SANE_INFO_RELOAD_PARAMS;
++            }
++            break;
++        }
+         case OPT_FRAME: {
+             s->frame = *reinterpret_cast<SANE_Word*>(val);
+             calc_parameters(s);
+diff --git a/backend/genesys/genesys.h b/backend/genesys/genesys.h
+index 1dd52b475..06610ff82 100644
+--- a/backend/genesys/genesys.h
++++ b/backend/genesys/genesys.h
+@@ -87,13 +87,14 @@ enum Genesys_Option
+   OPT_BRIGHTNESS,
+   OPT_CONTRAST,
+ 
+-  // GL126 (OpticFilm 135i) only: film magazine and frame selection.
+-  // Inactive (the whole group) on every other genesys chip, no other
+-  // model in this backend has a film magazine. The status line comes
+-  // before the two buttons it describes: option order is display order,
+-  // and an operator should read the state before choosing what to press,
+-  // not afterwards. FRAME comes last, it only matters once something is
+-  // loaded.
++  // GL126 (OpticFilm 135i) only: film magazine, holder and frame
++  // selection. Inactive (the whole group) on every other genesys chip,
++  // no other model in this backend has a film magazine. The status line
++  // comes before the two buttons it describes: option order is display
++  // order, and an operator should read the state before choosing what
++  // to press, not afterwards. HOLDER and FRAME come last, they only
++  // matter once something is loaded, and HOLDER before FRAME because it
++  // decides what the frame number means (and its range).
+   OPT_FILM_GROUP,
+   OPT_MAGAZINE,      // GL126: status text, where the magazine is (settable
+                      // as a no-op only, so KSane renders it enabled)
+@@ -101,7 +102,10 @@ enum Genesys_Option
+                      // reseat, LOAD, in one button press
+   OPT_EJECT_FILM,    // GL126: eject the magazine
+   OPT_CHECK_STATUS,  // GL126: read the hardware and update the status line
+-  OPT_FRAME,         // GL126: which frame of the strip to scan
++  OPT_HOLDER,        // GL126: which holder is in the magazine, the film
++                     // strip (default) or the mounted-slide holder
++  OPT_FRAME,         // GL126: which frame of the strip (1-6), or opening
++                     // of the slide holder (1-4), to scan
+ 
+   OPT_EXTRAS_GROUP,
+   OPT_LAMP_OFF_TIME,
+@@ -213,7 +217,8 @@ struct Genesys_Scanner
+     SANE_Word contrast = 0;
+     SANE_Word brightness = 0;
+     SANE_Word expiration_time = 0;
+-    SANE_Word frame = 1;   // GL126: frame of the strip, 1-6
++    std::string holder = "strip";   // GL126: "strip" or "slide" (OPT_HOLDER)
++    SANE_Word frame = 1;   // GL126: frame of the strip, 1-6, or slide opening, 1-4
+     bool custom_gamma = false;
+ 
+     SANE_Word pos_top_left_y = 0;
+diff --git a/backend/genesys/gl126.cpp b/backend/genesys/gl126.cpp
+index a0c78493e..e932f266c 100644
+--- a/backend/genesys/gl126.cpp
++++ b/backend/genesys/gl126.cpp
+@@ -557,8 +557,33 @@ void run_shading_calibration(Genesys_Device* dev, const Profile& profile)
+     cal_stage()[dev] = CalStage::ShadingDone;
+ }
+ 
++/** Parameter reporting only (calculate_scan_session and the session
++    check): the ledger the request is sized from. The slide holder when
++    the "holder" option says so AND the profile has a slide ledger; the
++    strip otherwise, so that sane_get_parameters on a request the
++    preflight will refuse anyway (the slide holder on plain 3600 dpi)
++    still answers instead of throwing from an option change. The
++    writing paths (validate_scan_request, begin_scan) never default: they
++    refuse that request. */
++HolderKind reporting_holder(const Profile& profile, const Genesys_Settings& settings)
++{
++    return (settings.slide_holder && profile.slides != nullptr) ? HolderKind::Slide
++                                                                : HolderKind::Strip;
++}
++
++/** Parameter reporting only: settings.frame when it is inside `holder`
++    (1-kFrameMax strip, 1-kSlideOpeningMax slide), else 1. A frontend
++    can query parameters before it has set a valid frame; the writing
++    paths do their own, non-defaulting check. */
++unsigned reporting_frame(const Genesys_Settings& settings, HolderKind holder)
++{
++    unsigned max = holder == HolderKind::Slide ? kSlideOpeningMax : kFrameMax;
++    return (settings.frame >= 1 && settings.frame <= max) ? settings.frame : 1;
++}
++
+ /** Everything about a scan request that can be refused without touching
+-    the device: the profile, the frame bound, the travel ceiling, the
++    the device: the profile, the holder, the frame bound, the travel
++    ceiling (and the slide path's travel bound), the
+     ledger invariant and the colour mode. Pure computation on the
+     frontend's settings and the frozen geometry, no device, no wire, so a
+     valid request changes nothing and an invalid one throws before the
+@@ -584,13 +609,34 @@ const Profile* validate_scan_request(Genesys_Device* dev)
+                             dev->settings.xres, ir ? " with IR" : "");
+     }
+     unsigned frame = dev->settings.frame;
+-    if (frame < 1 || frame > kFrameMax) {
++    HolderKind holder = dev->settings.slide_holder ? HolderKind::Slide : HolderKind::Strip;
++    if (holder == HolderKind::Slide) {
++        // The slide holder ("holder" option = slide): the frame number is
++        // an opening, 1-4, on a dual-light profile only; plain 3600 dpi
++        // has no slide ledger (its 26.5 mm window clips a mounted slide,
++        // Test 85). Both are refused here, before any I/O, as the
++        // driver's --holder slide refuses them before any write.
++        if (profile->slides == nullptr) {
++            throw SaneException(SANE_STATUS_INVAL,
++                                "gl126: the slide holder needs a dual-light profile (600, "
++                                "1200, 2400 or 7200 dpi, or 3600 dpi with infrared); %u dpi "
++                                "without infrared has none. Nothing was written.",
++                                dev->settings.xres);
++        }
++        if (frame < 1 || frame > kSlideOpeningMax) {
++            throw SaneException(SANE_STATUS_INVAL,
++                                "gl126: slide opening %u is outside 1-%u (the four-opening "
++                                "slide holder). Nothing was written.", frame, kSlideOpeningMax);
++        }
++    } else if (frame < 1 || frame > kFrameMax) {
+         throw SaneException(SANE_STATUS_INVAL,
+                             "gl126: frame %u is outside 1-%u (the six-aperture strip "
+                             "holder). Nothing was written.", frame, kFrameMax);
+     }
+-    (void) feedl_for_frame(frame, *profile);   // FEEDL + end_hwdpi <= travel ceiling
+-    (void) frame_geometry(*profile, frame);    // ledger consistency invariant
++    // FEEDL + end_hwdpi <= travel ceiling; for the slide holder also the
++    // slide path's FEEDL + wire-travel bound (gl126_ops.h).
++    (void) feedl_for_frame(frame, *profile, holder);
++    (void) frame_geometry(*profile, frame, holder);    // ledger consistency invariant
+ 
+     // The visible pass is always the vendor's 3-channel RGB16 capture. Colour,
+     // IR, and host-side gray (HOST_SIDE_GRAY: colour filter NONE, scanned RGB
+@@ -2061,19 +2107,26 @@ ScanSession CommandSetGl126::calculate_scan_session(const Genesys_Device* dev,
+     bool is_capture = ir || settings.get_channels() == 3 || host_side_gray;
+     bool pinned = profile != nullptr && is_capture;
+     /* sane_get_parameters can run before the frontend has chosen a valid
+-       frame (settings.frame defaults to 1); default to frame 1 for
+-       parameter reporting only, begin_scan does its own, non-defaulting,
+-       1-kFrameMax check before any write. */
+-    unsigned frame = (settings.frame >= 1 && settings.frame <= kFrameMax) ? settings.frame : 1;
++       frame (settings.frame defaults to 1) or a holder the profile
++       supports (the slide holder on plain 3600 dpi); default to frame 1,
++       and to the strip ledger when the slide one is missing, for
++       parameter reporting only. begin_scan and validate_scan_request do
++       their own, non-defaulting checks before any write. */
++    HolderKind holder = HolderKind::Strip;
++    unsigned frame = 1;
++    if (profile != nullptr) {
++        holder = reporting_holder(*profile, settings);
++        frame = reporting_frame(settings, holder);
++    }
+     FrameGeometry geo;
+     if (pinned) {
+         /* This pin generalises to every captured profile: the dual-light
+            ones (600/1200/2400/7200 dpi, and 3600 dpi with IR) stream IR
+            and visible lines alternately at the full sensor width; the
+-           host keeps one line in two. The ledger (frames[]) makes the
+-           geometry frame-dependent, so frame_geometry() takes the
+-           frame. */
+-        geo = frame_geometry(*profile, frame);
++           host keeps one line in two. The ledger (frames[] / slides[])
++           makes the geometry frame-dependent, so frame_geometry() takes
++           the frame and the holder. */
++        geo = frame_geometry(*profile, frame, holder);
+         /* The raw read window is geo.width (the full sensor width the wire
+            delivers): params.pixels drives compute_session's output_line_
+            bytes_raw, the USB read size and the chunk bookkeeping, all of
+@@ -2159,12 +2212,12 @@ void CommandSetGl126::init_regs_for_scan_session(Genesys_Device* dev,
+     bool ir = dev->settings.scan_method == ScanMethod::TRANSPARENCY_INFRARED;
+     const Profile* profile = find_profile(dev->settings.xres, ir);
+     // Same defaulting rule as calculate_scan_session() above (settings.frame
+-    // may not yet be a chosen frame when this core path runs early).
+-    unsigned frame = (dev->settings.frame >= 1 && dev->settings.frame <= kFrameMax)
+-        ? dev->settings.frame : 1;
++    // and the holder may not yet be a valid choice when this core path
++    // runs early).
+     FrameGeometry geo;
+     if (profile != nullptr) {
+-        geo = frame_geometry(*profile, frame);
++        HolderKind holder = reporting_holder(*profile, dev->settings);
++        geo = frame_geometry(*profile, reporting_frame(dev->settings, holder), holder);
+     }
+     if (profile == nullptr || session.params.pixels != geo.width ||
+         session.optical_line_count != geo.read_lines ||
+@@ -2457,32 +2510,51 @@ void CommandSetGl126::begin_scan(Genesys_Device* dev, const Genesys_Sensor& /*se
+     // POSITION to the frame, matching the driver's own scan(frame=N):
+     // the same program with the frame's absolute FEEDL and the
+     // FEEDL-scaled budget. The option's range is 1-6, the six-aperture
+-    // strip holder (kFrameMax, gl126.h); the check here is the backend's
+-    // own, in case the value arrives otherwise.
++    // strip holder (kFrameMax, gl126.h), or 1-4 while the "holder"
++    // option is slide (kSlideOpeningMax, the slide ledger, dual
++    // profiles only, as the driver's --holder slide); the check here is
++    // the backend's own, in case the value arrives otherwise. The same
++    // program and the same move either way: only the FEEDL target and
++    // the window come from a different ledger.
+     unsigned frame = dev->settings.frame;
+-    if (frame < 1 || frame > kFrameMax) {
++    HolderKind holder = dev->settings.slide_holder ? HolderKind::Slide : HolderKind::Strip;
++    if (holder == HolderKind::Slide) {
++        if (profile->slides == nullptr) {
++            throw SaneException(SANE_STATUS_INVAL,
++                                "gl126: the slide holder needs a dual-light profile; %u dpi "
++                                "without infrared has none. Nothing was written.",
++                                dev->settings.xres);
++        }
++        if (frame < 1 || frame > kSlideOpeningMax) {
++            throw SaneException(SANE_STATUS_INVAL,
++                                "gl126: slide opening %u is outside 1-%u. Nothing was written.",
++                                frame, kSlideOpeningMax);
++        }
++    } else if (frame < 1 || frame > kFrameMax) {
+         throw SaneException(SANE_STATUS_INVAL,
+                             "gl126: frame %u is outside 1-%u. Nothing was written.",
+                             frame, kFrameMax);
+     }
+-    unsigned feedl = feedl_for_frame(frame, *profile);
++    unsigned feedl = feedl_for_frame(frame, *profile, holder);
+     std::map<std::string, std::uint8_t> values;
+     values["feedl_hi"] = static_cast<std::uint8_t>((feedl >> 16) & 0xff);
+     values["feedl_mid"] = static_cast<std::uint8_t>((feedl >> 8) & 0xff);
+     values["feedl_lo"] = static_cast<std::uint8_t>(feedl & 0xff);
+     RunPolicy position_policy;
+     position_policy.masked_timeout_ms = position_timeout_ms(feedl);
+-    DBG(DBG_info, "gl126: positioning to frame %u (FEEDL %u), completion budget %u ms\n",
+-        frame, feedl, position_policy.masked_timeout_ms);
++    DBG(DBG_info, "gl126: positioning to %s %u (FEEDL %u), completion budget %u ms\n",
++        holder == HolderKind::Slide ? "slide opening" : "frame", frame, feedl,
++        position_policy.masked_timeout_ms);
+     RunResult position;
+     run_phase_program(dev, *profile, "position", position, &values, nullptr, &position_policy);
+ 
+     // The scan pass's setup, with this frame's line-count register
+-    // value from the ledger (profile.frames[frame-1].line_register, via
+-    // frame_geometry -> geo.wire_lines; plain carries the 8-line drain,
+-    // dual the interleaved wire count). The frontend receives
+-    // params.lines; the raw lines read are session.optical_line_count.
+-    FrameGeometry geo = frame_geometry(*profile, frame);
++    // value from the ledger (profile.frames[frame-1].line_register, or
++    // slides[frame-1] for the slide holder, via frame_geometry ->
++    // geo.wire_lines; plain carries the 8-line drain, dual the
++    // interleaved wire count). The frontend receives params.lines; the
++    // raw lines read are session.optical_line_count.
++    FrameGeometry geo = frame_geometry(*profile, frame, holder);
+     unsigned lines = geo.wire_lines;
+     values.clear();
+     values["lines_top"] = static_cast<std::uint8_t>((lines >> 16) & 0xff);
+diff --git a/backend/genesys/gl126.h b/backend/genesys/gl126.h
+index 416bb6950..6f435e8f3 100644
+--- a/backend/genesys/gl126.h
++++ b/backend/genesys/gl126.h
+@@ -60,6 +60,17 @@ namespace gl126 {
+     this holder. */
+ constexpr unsigned kFrameMax = 6;
+ 
++/** The mounted-slide holder's opening count: the largest value the
++    "frame" SANE option accepts while the "holder" option is "slide"
++    (its constraint range is swapped to 1-kSlideOpeningMax then), and
++    the bound begin_scan() and validate_scan_request() apply to a slide
++    request. Four openings on a 62.6 mm pitch (Test 84,
++    docs/slide-holder-analysis.md), frozen per dual profile in
++    Profile::slides by the table generator. Mirrors gl126_ops.h's
++    kFeedlSlideMax the way kFrameMax mirrors kFeedlFrameMax, and the
++    companion driver's own holder.SLIDE.frames. */
++constexpr unsigned kSlideOpeningMax = 4;
++
+ class CommandSetGl126 : public CommandSetCommon
+ {
+ public:
+diff --git a/backend/genesys/gl126_ops.cpp b/backend/genesys/gl126_ops.cpp
+index 7f9c9450c..05fc9a2cd 100644
+--- a/backend/genesys/gl126_ops.cpp
++++ b/backend/genesys/gl126_ops.cpp
+@@ -1070,13 +1070,24 @@ std::vector<std::uint8_t> shading_table2_dual(const std::uint8_t* white, std::si
+ namespace {
+ 
+ // Shared by frame_geometry() and both feedl_for_frame() overloads: the
+-// frame must be inside the holder before it indexes profile.frames[] or
+-// any FEEDL is computed from it, and a FEEDL/end_hwdpi that comes out
+-// must not exceed the proven travel ceiling, whatever produced it
+-// (kFeedlFrameMax / kFeedlCeiling, gl126_ops.h). Neither write happens
+-// on the wire until both have passed.
+-void check_frame_in_holder(unsigned frame)
++// frame must be inside the holder before it indexes profile.frames[]
++// (or profile.slides[]) or any FEEDL is computed from it, and a
++// FEEDL/end_hwdpi that comes out must not exceed the proven travel
++// ceiling, whatever produced it (kFeedlFrameMax / kFeedlSlideMax /
++// kFeedlCeiling, gl126_ops.h). Neither write happens on the wire until
++// both have passed.
++void check_frame_in_holder(unsigned frame, HolderKind holder = HolderKind::Strip)
+ {
++    if (holder == HolderKind::Slide) {
++        if (frame < 1 || frame > kFeedlSlideMax) {
++            std::ostringstream oss;
++            oss << "gl126_ops: slide opening " << frame << " is outside 1-"
++                << kFeedlSlideMax << " (the slide holder's opening count); "
++                   "nothing was computed";
++            throw std::invalid_argument(oss.str());
++        }
++        return;
++    }
+     if (frame < 1 || frame > kFeedlFrameMax) {
+         std::ostringstream oss;
+         oss << "gl126_ops: frame " << frame << " is outside 1-"
+@@ -1086,6 +1097,32 @@ void check_frame_in_holder(unsigned frame)
+     }
+ }
+ 
++// The ledger `holder` selects on `profile`: frames[] for the strip,
++// slides[] for the slide holder. The slide ledger exists on the dual
++// profiles only (gen_sane_tables emits <KEY>_SLIDES for them and nullptr
++// for plain3600, whose 26.5 mm window clips a mounted slide, Test 85);
++// asking the slide holder of a profile without one is refused here,
++// before anything indexes it.
++const FrameGeom* holder_ledger(const Profile& profile, HolderKind holder)
++{
++    if (holder == HolderKind::Strip) {
++        return profile.frames;
++    }
++    if (profile.slides == nullptr) {
++        std::ostringstream oss;
++        oss << "gl126_ops: profile '" << profile.name << "' has no slide-holder geometry: "
++               "the slide holder needs a dual-light profile (600, 1200, 2400 or 7200 dpi, "
++               "or 3600 dpi with infrared); nothing was computed";
++        throw std::invalid_argument(oss.str());
++    }
++    return profile.slides;
++}
++
++const char* holder_noun(HolderKind holder)
++{
++    return holder == HolderKind::Slide ? "slide opening" : "frame";
++}
++
+ void check_feedl_ceiling(unsigned feedl)
+ {
+     if (feedl > kFeedlCeiling) {
+@@ -1102,12 +1139,14 @@ void check_feedl_ceiling(unsigned feedl)
+ // The production geometry: every value is sourced from
+ // profile.frames[frame-1] (the frozen ledger
+ // gen_sane_tables.frame_geom_entries() emits from the driver's own
+-// holder geometry), not from profile.captured_lines/chunk_count, those
+-// legacy fields are capture-evidence only now.
+-FrameGeometry frame_geometry(const Profile& profile, unsigned frame)
++// holder geometry), or profile.slides[frame-1] for the slide holder
++// (slide_geom_entries(), same FrameGeom fields), not from
++// profile.captured_lines/chunk_count, those legacy fields are
++// capture-evidence only now.
++FrameGeometry frame_geometry(const Profile& profile, unsigned frame, HolderKind holder)
+ {
+-    check_frame_in_holder(frame);
+-    const FrameGeom& fg = profile.frames[frame - 1];
++    check_frame_in_holder(frame, holder);
++    const FrameGeom& fg = holder_ledger(profile, holder)[frame - 1];
+ 
+     FrameGeometry g;
+     g.dual = profile.lines_per_chunk != 0;   // the plain profile carries no chunk plan
+@@ -1127,10 +1166,11 @@ FrameGeometry frame_geometry(const Profile& profile, unsigned frame)
+     // been written yet.
+     if (g.delivered_lines + g.shift_lines != g.image_lines) {
+         std::ostringstream oss;
+-        oss << "gl126_ops::frame_geometry: profile '" << profile.name << "' frame " << frame
++        oss << "gl126_ops::frame_geometry: profile '" << profile.name << "' "
++            << holder_noun(holder) << " " << frame
+             << " ledger invariant failed: delivered_lines " << g.delivered_lines
+             << " + shift_lines " << g.shift_lines << " != image_lines " << g.image_lines
+-            << " (frames[] wiring or table generation is wrong). Nothing was written.";
++            << " (frames[]/slides[] wiring or table generation is wrong). Nothing was written.";
+         throw std::invalid_argument(oss.str());
+     }
+     // The delivered width is a host-side down-scale of the raw sensor width
+@@ -1162,22 +1202,47 @@ unsigned feedl_for_frame(unsigned frame)
+ // (the commanded POSITION target the ledger computed), re-checking both
+ // the FEEDL itself and the pass's furthest reach (end_hwdpi) against the
+ // same travel ceiling the driver's own overscan_geometry() already
+-// checked, inherited verbatim, not re-derived.
+-unsigned feedl_for_frame(unsigned frame, const Profile& profile)
++// checked, inherited verbatim, not re-derived. For the slide holder the
++// same from profile.slides[frame-1], plus the slide path's stricter
++// FEEDL + wire-travel bound (slide_dual_geometry()'s check_feedl on
++// slide_travel_end), re-applied here on the frozen values.
++unsigned feedl_for_frame(unsigned frame, const Profile& profile, HolderKind holder)
+ {
+-    check_frame_in_holder(frame);
+-    const FrameGeom& fg = profile.frames[frame - 1];
++    check_frame_in_holder(frame, holder);
++    const FrameGeom& fg = holder_ledger(profile, holder)[frame - 1];
+     if (fg.end_hwdpi > kFeedlCeiling) {
+         std::ostringstream oss;
+-        oss << "gl126_ops::feedl_for_frame: profile '" << profile.name << "' frame " << frame
++        oss << "gl126_ops::feedl_for_frame: profile '" << profile.name << "' "
++            << holder_noun(holder) << " " << frame
+             << " end_hwdpi " << fg.end_hwdpi << " exceeds the proven travel ceiling "
+             << kFeedlCeiling << " (matching the driver's own FEEDL_CEILING); nothing was written";
+         throw std::invalid_argument(oss.str());
+     }
++    if (holder == HolderKind::Slide) {
++        unsigned travel_end = slide_travel_end(fg.feedl, fg.line_register, profile.dpi);
++        if (travel_end > kFeedlCeiling) {
++            std::ostringstream oss;
++            oss << "gl126_ops::feedl_for_frame: profile '" << profile.name
++                << "' slide opening " << frame << " FEEDL " << fg.feedl << " + wire travel ends at "
++                << travel_end << ", beyond the proven travel ceiling " << kFeedlCeiling
++                << " (the slide path's own bound, matching the driver's slide_dual_geometry); "
++                   "nothing was written";
++            throw std::invalid_argument(oss.str());
++        }
++    }
+     check_feedl_ceiling(fg.feedl);   // defensive; feedl <= end_hwdpi so this is subsumed
+     return fg.feedl;
+ }
+ 
++unsigned slide_travel_end(unsigned feedl, unsigned wire_lines, unsigned dpi)
++{
++    // ceil(feedl + wire_lines * (7200 // dpi) / 2), in integers: the
++    // product is even for every dual profile (wire parity), so the
++    // rounding term is a no-op there and a guard elsewhere.
++    unsigned steps_per_line = 7200 / dpi;
++    return feedl + (wire_lines * steps_per_line + 1) / 2;
++}
++
+ FeedlBytes feedl_bytes(unsigned feedl)
+ {
+     FeedlBytes b;
+diff --git a/backend/genesys/gl126_ops.h b/backend/genesys/gl126_ops.h
+index 8ee47a817..656fe7f4c 100644
+--- a/backend/genesys/gl126_ops.h
++++ b/backend/genesys/gl126_ops.h
+@@ -576,12 +576,24 @@ struct FrameGeometry {
+     unsigned chunk_len = 0;
+     unsigned chunk_count = 0;
+ };
++/** Which holder the frame number counts in, and so which of the two
++    frozen ledgers a profile carries is read: Strip is profile.frames[]
++    (six apertures, frames 1-6), Slide is profile.slides[] (the four-
++    opening mounted-slide holder, openings 1-4, dual profiles only; the
++    strip holder stays the default everywhere). Mirrors the driver's own
++    `--holder strip|slide` (of135i/holder.py: STRIP / SLIDE). */
++enum class HolderKind { Strip, Slide };
++
+ /** Throws std::invalid_argument (before any use) if `frame` is outside
+-    1-kFeedlFrameMax, or if the ledger's own invariant (delivered_lines +
+-    shift_lines == image_lines) fails, the latter means frames[] and
+-    this function's wiring have drifted apart, or the table generator's
+-    output changed shape; either way, nothing has been written. */
+-FrameGeometry frame_geometry(const Profile& profile, unsigned frame);
++    the holder (1-kFeedlFrameMax for the strip, 1-kFeedlSlideMax for
++    the slide holder), if the slide holder is asked of a profile with no
++    slide ledger (plain3600, profile.slides == nullptr), or if the
++    ledger's own invariant (delivered_lines + shift_lines == image_lines)
++    fails, the latter means the table and this function's wiring have
++    drifted apart, or the table generator's output changed shape; either
++    way, nothing has been written. */
++FrameGeometry frame_geometry(const Profile& profile, unsigned frame,
++                             HolderKind holder = HolderKind::Strip);
+ 
+ // ------------------------------------------------- positioning, scanning and park
+ 
+@@ -609,6 +621,15 @@ constexpr unsigned kFeedlPitch = 10760;
+     two numbers equal by hand, the way both already mirror the driver's
+     own frame count, its one authority on the same holder. */
+ constexpr unsigned kFeedlFrameMax = 6;
++/** The mounted-slide holder's opening count: the largest opening number
++    feedl_for_frame()/frame_geometry() accept with HolderKind::Slide.
++    Four openings on a 62.6 mm pitch (Test 84, docs/slide-holder-
++    analysis.md), frozen per dual profile in profile.slides[] by
++    gen_sane_tables.slide_geom_entries() from the driver's own
++    holder.slide_dual_geometry(). Mirrors gl126.h's kSlideOpeningMax the
++    way kFeedlFrameMax mirrors kFrameMax (same reason, same rule: keep
++    the two equal by hand). */
++constexpr unsigned kFeedlSlideMax = 4;
+ /** The largest FEEDL target this runner will ever hand to POSITION,
+     independent of which frame number produced it, a second guard behind
+     kFeedlFrameMax, so a bad FEEDL is caught however it was computed,
+@@ -632,8 +653,28 @@ unsigned feedl_for_frame(unsigned frame);
+     1-kFeedlFrameMax, or if that frame's end_hwdpi (the pass's furthest
+     motor reach) or feedl exceeds kFeedlCeiling, the same travel ceiling
+     the driver's own overscan_geometry() already checked, inherited
+-    verbatim. */
+-unsigned feedl_for_frame(unsigned frame, const Profile& profile);
++    verbatim.
++
++    With HolderKind::Slide the same from `profile.slides[frame-1]`
++    (opening 1-kFeedlSlideMax; a profile without a slide ledger is
++    refused), plus the slide path's own STRICTER travel bound, the one
++    the driver's slide_dual_geometry() applies and the strip path does
++    not: the commanded FEEDL plus the whole wire's travel,
++    slide_travel_end(), must also be inside kFeedlCeiling. Which of the
++    two ends (end_hwdpi, the model end; or FEEDL + wire travel) is the
++    true carriage extreme is not established from software, so the
++    slide path requires both (docs/holder-position-design.md, "the end
++    position is FEEDL + window travel"); opening 4 is the binding case,
++    175-311 steps inside the ceiling depending on the profile. */
++unsigned feedl_for_frame(unsigned frame, const Profile& profile,
++                         HolderKind holder = HolderKind::Strip);
++
++/** The slide path's travel end: `feedl + wire_lines x (7200/dpi) / 2`,
++    rounded up, in HWDPI steps. The same arithmetic as the driver's
++    holder.slide_travel_end() (the /2 is the dual profile's interleave:
++    two wire lines per step of travel at the profile's dpi). Pure
++    computation. */
++unsigned slide_travel_end(unsigned feedl, unsigned wire_lines, unsigned dpi);
+ 
+ /** feedl split into its three POSITION injection bytes (hi/mid/lo,
+     matching the driver's own feedl_hi/feedl_mid/feedl_lo, POSITION's
+diff --git a/backend/genesys/gl126_tables.cpp b/backend/genesys/gl126_tables.cpp
+index aca107e23..56e272433 100644
+--- a/backend/genesys/gl126_tables.cpp
++++ b/backend/genesys/gl126_tables.cpp
+@@ -3054,6 +3054,14 @@ static const FrameGeom IR3600_FRAMES[6] = {
+     {60275, 10640, 10640, 5296, 665, 65556},   /* frame 6 */
+ };
+ 
++/* ir3600: slide-holder geometry, openings 1-4 (from the driver's holder.slide_dual_geometry via gen_sane_tables.slide_geom_entries, Python is authoritative, do not hand-edit). */
++static const FrameGeom IR3600_SLIDES[4] = {
++    {6255, 11696, 11696, 5824, 731, 12592},   /* opening 1 */
++    {24000, 11696, 11696, 5824, 731, 30337},   /* opening 2 */
++    {41745, 11696, 11696, 5824, 731, 48082},   /* opening 3 */
++    {59490, 11696, 11696, 5824, 731, 65827},   /* opening 4 */
++};
++
+ /* ir3600 / prep: 14 register writes from 58 captured ops (40 reads not reproduced). */
+ static const RegPair IR3600_PREP_REGS[14] = {
+     {0x32, 0x95}, {0x36, 0xfc}, {0x3a, 0x00}, {0x36, 0xfc},
+@@ -6720,6 +6728,14 @@ static const FrameGeom DPI600_FRAMES[6] = {
+     {60256, 1862, 1862, 927, 19, 66088},   /* frame 6 */
+ };
+ 
++/* dpi600: slide-holder geometry, openings 1-4 (from the driver's holder.slide_dual_geometry via gen_sane_tables.slide_geom_entries, Python is authoritative, do not hand-edit). */
++static const FrameGeom DPI600_SLIDES[4] = {
++    {6236, 1960, 1960, 976, 20, 12656},   /* opening 1 */
++    {23981, 1960, 1960, 976, 20, 30401},   /* opening 2 */
++    {41726, 1960, 1960, 976, 20, 48146},   /* opening 3 */
++    {59471, 1960, 1960, 976, 20, 65891},   /* opening 4 */
++};
++
+ /* dpi600 / prep: 14 register writes from 57 captured ops (39 reads not reproduced). */
+ static const RegPair DPI600_PREP_REGS[14] = {
+     {0x32, 0x95}, {0x36, 0xfc}, {0x3a, 0x00}, {0x36, 0xfc},
+@@ -9106,6 +9122,14 @@ static const FrameGeom DPI1200_FRAMES[6] = {
+     {60292, 3552, 3552, 1768, 74, 65572},   /* frame 6 */
+ };
+ 
++/* dpi1200: slide-holder geometry, openings 1-4 (from the driver's holder.slide_dual_geometry via gen_sane_tables.slide_geom_entries, Python is authoritative, do not hand-edit). */
++static const FrameGeom DPI1200_SLIDES[4] = {
++    {6272, 3936, 3936, 1960, 82, 12704},   /* opening 1 */
++    {24017, 3936, 3936, 1960, 82, 30449},   /* opening 2 */
++    {41762, 3936, 3936, 1960, 82, 48194},   /* opening 3 */
++    {59507, 3936, 3936, 1960, 82, 65939},   /* opening 4 */
++};
++
+ /* dpi1200 / prep: 3 register writes from 17 captured ops (10 reads not reproduced). */
+ static const RegPair DPI1200_PREP_REGS[3] = {
+     {0x03, 0x20}, {0x03, 0x30}, {0x31, 0xfe},
+@@ -12006,6 +12030,14 @@ static const FrameGeom DPI2400_FRAMES[6] = {
+     {60280, 7104, 7104, 3536, 444, 65572},   /* frame 6 */
+ };
+ 
++/* dpi2400: slide-holder geometry, openings 1-4 (from the driver's holder.slide_dual_geometry via gen_sane_tables.slide_geom_entries, Python is authoritative, do not hand-edit). */
++static const FrameGeom DPI2400_SLIDES[4] = {
++    {6260, 7792, 7792, 3880, 487, 12584},   /* opening 1 */
++    {24005, 7792, 7792, 3880, 487, 30329},   /* opening 2 */
++    {41750, 7792, 7792, 3880, 487, 48074},   /* opening 3 */
++    {59495, 7792, 7792, 3880, 487, 65819},   /* opening 4 */
++};
++
+ /* dpi2400 / prep: 14 register writes from 58 captured ops (40 reads not reproduced). */
+ static const RegPair DPI2400_PREP_REGS[14] = {
+     {0x32, 0x95}, {0x36, 0xfc}, {0x3a, 0x00}, {0x36, 0xfc},
+@@ -15838,6 +15870,14 @@ static const FrameGeom DPI7200_FRAMES[6] = {
+     {60276, 21280, 21280, 10592, 2660, 65556},   /* frame 6 */
+ };
+ 
++/* dpi7200: slide-holder geometry, openings 1-4 (from the driver's holder.slide_dual_geometry via gen_sane_tables.slide_geom_entries, Python is authoritative, do not hand-edit). */
++static const FrameGeom DPI7200_SLIDES[4] = {
++    {6256, 23376, 23376, 11640, 2922, 12584},   /* opening 1 */
++    {24001, 23376, 23376, 11640, 2922, 30329},   /* opening 2 */
++    {41746, 23376, 23376, 11640, 2922, 48074},   /* opening 3 */
++    {59491, 23376, 23376, 11640, 2922, 65819},   /* opening 4 */
++};
++
+ /* dpi7200 / prep: 3 register writes from 17 captured ops (10 reads not reproduced). */
+ static const RegPair DPI7200_PREP_REGS[3] = {
+     {0x03, 0x20}, {0x03, 0x30}, {0x31, 0xfe},
+@@ -24979,12 +25019,12 @@ const OpProgram MAGAZINE_PROGRAMS[5] = {
+ };
+ 
+ const Profile PROFILES[6] = {
+-    {"plain3600", 3600, 3762, 3762, 519156, 0, 0, 0, 5137, 223, 6743, 10760, PLAIN3600_FRAMES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_PLAIN3600_SCAN, SLOPE_PLAIN3600_SCAN_LEN, PLAIN3600_PHASES, 13, PLAIN3600_PROGRAMS, 14},   /* 3600 dpi, visible only (plain scan) */
+-    {"ir3600", 3600, 5184, 5184, 497664, 16, 256, 63192, 10622, 659, 6746, 10760, IR3600_FRAMES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_IR3600_SCAN, SLOPE_IR3600_SCAN_LEN, IR3600_PHASES, 13, IR3600_PROGRAMS, 14},   /* 3600 dpi, dual-light (IR + visible) */
+-    {"dpi600", 600, 876, 876, 515088, 98, 256, 10672, 1764, 18, 6746, 10760, DPI600_FRAMES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI600_SCAN, SLOPE_DPI600_SCAN_LEN, DPI600_PHASES, 13, DPI600_PROGRAMS, 14},   /* 600 dpi, dual-light */
+-    {"dpi1200", 1200, 1752, 1752, 504576, 48, 256, 21352, 3552, 74, 6746, 10760, DPI1200_FRAMES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI1200_SCAN, SLOPE_DPI1200_SCAN_LEN, DPI1200_PHASES, 13, DPI1200_PROGRAMS, 14},   /* 1200 dpi, dual-light */
+-    {"dpi2400", 2400, 5256, 3504, 504576, 16, 256, 64072, 7088, 443, 6746, 10760, DPI2400_FRAMES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI2400_SCAN, SLOPE_DPI2400_SCAN_LEN, DPI2400_PHASES, 13, DPI2400_PROGRAMS, 14},   /* 2400 dpi, dual-light */
+-    {"dpi7200", 7200, 10512, 10512, 504576, 8, 256, 128144, 21248, 2656, 6746, 10760, DPI7200_FRAMES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI7200_SCAN, SLOPE_DPI7200_SCAN_LEN, DPI7200_PHASES, 13, DPI7200_PROGRAMS, 14},   /* 7200 dpi, dual-light */
++    {"plain3600", 3600, 3762, 3762, 519156, 0, 0, 0, 5137, 223, 6743, 10760, PLAIN3600_FRAMES, nullptr, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_PLAIN3600_SCAN, SLOPE_PLAIN3600_SCAN_LEN, PLAIN3600_PHASES, 13, PLAIN3600_PROGRAMS, 14},   /* 3600 dpi, visible only (plain scan) */
++    {"ir3600", 3600, 5184, 5184, 497664, 16, 256, 63192, 10622, 659, 6746, 10760, IR3600_FRAMES, IR3600_SLIDES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_IR3600_SCAN, SLOPE_IR3600_SCAN_LEN, IR3600_PHASES, 13, IR3600_PROGRAMS, 14},   /* 3600 dpi, dual-light (IR + visible) */
++    {"dpi600", 600, 876, 876, 515088, 98, 256, 10672, 1764, 18, 6746, 10760, DPI600_FRAMES, DPI600_SLIDES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI600_SCAN, SLOPE_DPI600_SCAN_LEN, DPI600_PHASES, 13, DPI600_PROGRAMS, 14},   /* 600 dpi, dual-light */
++    {"dpi1200", 1200, 1752, 1752, 504576, 48, 256, 21352, 3552, 74, 6746, 10760, DPI1200_FRAMES, DPI1200_SLIDES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI1200_SCAN, SLOPE_DPI1200_SCAN_LEN, DPI1200_PHASES, 13, DPI1200_PROGRAMS, 14},   /* 1200 dpi, dual-light */
++    {"dpi2400", 2400, 5256, 3504, 504576, 16, 256, 64072, 7088, 443, 6746, 10760, DPI2400_FRAMES, DPI2400_SLIDES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI2400_SCAN, SLOPE_DPI2400_SCAN_LEN, DPI2400_PHASES, 13, DPI2400_PROGRAMS, 14},   /* 2400 dpi, dual-light */
++    {"dpi7200", 7200, 10512, 10512, 504576, 8, 256, 128144, 21248, 2656, 6746, 10760, DPI7200_FRAMES, DPI7200_SLIDES, SLOPE_PLAIN3600_POSITION, SLOPE_PLAIN3600_POSITION_LEN, SLOPE_DPI7200_SCAN, SLOPE_DPI7200_SCAN_LEN, DPI7200_PHASES, 13, DPI7200_PROGRAMS, 14},   /* 7200 dpi, dual-light */
+ };
+ 
+ } // namespace gl126
+diff --git a/backend/genesys/gl126_tables.h b/backend/genesys/gl126_tables.h
+index 33bd6d6df..4ad391b1e 100644
+--- a/backend/genesys/gl126_tables.h
++++ b/backend/genesys/gl126_tables.h
+@@ -235,6 +235,9 @@ struct Profile {
+                                   not used at runtime, use frames[] */
+     const FrameGeom* frames;   /* production geometry, frames 1-6 (index
+                                   frame-1); the runtime positioning/window authority */
++    const FrameGeom* slides;   /* slide-holder geometry, openings 1-4 (index
++                                  opening-1), same fields as frames[]; nullptr
++                                  on a profile with no dual slide path (plain3600) */
+     const std::uint8_t* slope_position;
+     std::size_t slope_position_len;
+     const std::uint8_t* slope_scan;
+diff --git a/backend/genesys/settings.h b/backend/genesys/settings.h
+index 2d1daccdd..dde8682f1 100644
+--- a/backend/genesys/settings.h
++++ b/backend/genesys/settings.h
+@@ -64,9 +64,12 @@ struct Genesys_Settings
+     // cache entries expiration time
+     int expiration_time = 0;
+ 
+-    // GL126 (OpticFilm 135i): the frame of the film strip to scan (1-6);
+-    // the transport is positioned to it by an absolute feed from home
++    // GL126 (OpticFilm 135i): the frame of the film strip to scan (1-6),
++    // or, with slide_holder, the opening of the mounted-slide holder
++    // (1-4); the transport is positioned to it by an absolute feed from
++    // home, from the strip or the slide ledger of the profile
+     unsigned frame = 1;
++    bool slide_holder = false;
+ 
+     unsigned get_channels() const
+     {
+diff --git a/doc/sane-genesys.man b/doc/sane-genesys.man
+index 6f928f643..a0c836598 100644
+--- a/doc/sane-genesys.man
++++ b/doc/sane-genesys.man
+@@ -58,6 +58,22 @@ once more. If a load fails, nothing further is sent to the scanner: power-cycle
+ put the magazine in loose in the slot, and run the load again; if it still fails,
+ keep the log and report it.
+ .PP
++The
++.B holder
++option selects which holder is in the magazine:
++.B strip
++(the default) is the film strip holder, and
++.B frame
++counts its frames, 1 to 6;
++.B slide
++is the mounted\-slide holder, and
++.B frame
++then counts its four openings, 1 to 4. The slide holder needs a dual\-light profile
++(600, 1200, 2400 or 7200 dpi, or 3600 dpi with infrared); a scan asked for the slide
++holder at plain 3600 dpi is refused before anything is sent to the scanner. For a
++slide the backend delivers the whole overscan window of the opening; it does not
++crop, cropping is left to the frontend.
++.PP
+ .SH "CALIBRATION"
+ To give correct image quality, sheet fed scanners need to be calibrated using the
+ calibration sheet sold with the scanner. To do calibration, you must insert this target
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
 From 8f409b42c0da6c07e735d778497cd02cb97528d3 Mon Sep 17 00:00:00 2001
 From: Christian Gillinger <christian.gillinger@gmail.com>
 Date: Thu, 5 Nov 2026 18:54:40 +0100
-Subject: [PATCH 6/7] genesys: GL126, wait for the scanner to stop after each
+Subject: [PATCH 06/10] genesys: GL126, wait for the scanner to stop after each
  calibration acquisition
 
 Every calibration acquisition ends with a SCAN-clear, then one read of
@@ -587,5 +587,5 @@ index e3f28baac..d1e985c09 100644
  
  static const std::uint8_t DPI7200_CAL_SHADING_VERIFY_UPLOAD_OPS_DATA[30] = {
 -- 
-2.56.0
+2.56.1
 

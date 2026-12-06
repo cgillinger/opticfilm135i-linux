@@ -1290,3 +1290,60 @@ index 43b0736..83414f8 100644
  :model "OpticFilm 7200"
  :interface "USB"
  :usbid "0x07b3" "0x0807"
+diff --git a/doc/sane-genesys.man b/doc/sane-genesys.man
+index b4767ab..a0c8365 100644
+--- a/doc/sane-genesys.man
++++ b/doc/sane-genesys.man
+@@ -1,12 +1,12 @@
+ .TH "sane\-genesys" "5" "4 Jul 2012" "@PACKAGEVERSION@" "SANE Scanner Access Now Easy"
+ .IX sane\-genesys
+ .SH "NAME"
+-sane\-genesys \- SANE backend for GL646, GL841, GL843, GL847 and GL124 based USB flatbed scanners
++sane\-genesys \- SANE backend for GL646, GL841, GL843, GL847, GL124 and GL126 based USB flatbed scanners
+ .SH "DESCRIPTION"
+ The
+ .B sane\-genesys
+ library implements a SANE (Scanner Access Now Easy) backend that provides
+-access to USB flatbed scanners based on the Genesys GL646, GL841, GL843, GL847 and GL124 chips.
++access to USB flatbed scanners based on the Genesys GL646, GL841, GL843, GL847, GL124 and GL126 chips.
+ At present, the following scanners are known to work with this backend:
+ .PP
+ .RS
+@@ -43,7 +43,36 @@
+ slightly different from the models mentioned above, please let me know.
+ .PP
+ If you own a scanner that isn't detected by the genesys backend but has a GL646,
+-GL841, GL843, GL847 or GL124 chipset, you can try to add it to the backend.
++GL841, GL843, GL847, GL124 or GL126 chipset, you can try to add it to the backend.
++.PP
++.SH "FILM MAGAZINE (GL126)"
++On the GL126 35mm film scanner, press (or pass)
++.B Load film
++first. When the backend logs that it is waiting for the magazine, take the magazine
++out of the slot and push it back in to the mechanical stop; the load then starts by itself.
++To change strips, use
++.BR "Eject film" ,
++swap the strip, push the magazine in to the mechanical stop and use
++.B Load film
++once more. If a load fails, nothing further is sent to the scanner: power-cycle it,
++put the magazine in loose in the slot, and run the load again; if it still fails,
++keep the log and report it.
++.PP
++The
++.B holder
++option selects which holder is in the magazine:
++.B strip
++(the default) is the film strip holder, and
++.B frame
++counts its frames, 1 to 6;
++.B slide
++is the mounted\-slide holder, and
++.B frame
++then counts its four openings, 1 to 4. The slide holder needs a dual\-light profile
++(600, 1200, 2400 or 7200 dpi, or 3600 dpi with infrared); a scan asked for the slide
++holder at plain 3600 dpi is refused before anything is sent to the scanner. For a
++slide the backend delivers the whole overscan window of the opening; it does not
++crop, cropping is left to the frontend.
+ .PP
+ .SH "CALIBRATION"
+ To give correct image quality, sheet fed scanners need to be calibrated using the
