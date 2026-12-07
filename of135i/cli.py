@@ -225,11 +225,22 @@ _STATUS_REGS = (0x01, 0x31, 0x32, 0x35)
 _BUTTON_NAMES = {0x48: "eject", 0x04: "sensor"}
 
 
+def _presence_bit_unchecked(reg01: int, reg32: int) -> bool:
+    """True in the one state where a set loader-sensor bit (reg 0x101 bit
+    0x08) is not backed by a measurement of ours: an initialised scanner
+    (reg 0x01 = 0x22) with reg 0x32 bit 0x02 clear. With the bit set the
+    sensor followed a removed magazine (Test 97, part C); with it clear
+    nobody has pulled a magazine out and looked. See
+    docs/hardware-safety.md, "The sensor bit and reg 0x32 bit 0x02"."""
+    return reg01 == safety.REG01_IDLE and not reg32 & 0x02
+
+
 def _cmd_status(args: argparse.Namespace) -> int:
     try:
         with UsbIo.open(readonly=True) as io:
+            vals = {}
             for reg in _STATUS_REGS:
-                val = io.read_reg(reg)
+                val = vals[reg] = io.read_reg(reg)
                 print(f"reg 0x{reg:02x} = 0x{val:02x}")
                 if reg == 0x01:
                     print(f"  start state: {safety.classify_reg01(val).value}")
@@ -237,6 +248,12 @@ def _cmd_status(args: argparse.Namespace) -> int:
             print(f"reg 0x101 = 0x{reg101:02x}")
             if reg101 & 0x08:
                 print("magazine: sensor reports present (does not prove it is locked)")
+                if _presence_bit_unchecked(vals[0x01], vals[0x32]):
+                    print("  note: reg 0x32 bit 0x02 is clear (the state a load or a scan "
+                          "leaves). The sensor bit has never been checked against a "
+                          "removed magazine in this state; if the magazine was taken out "
+                          "by hand, power-cycle the scanner before the next command "
+                          "(docs/hardware-safety.md).")
             else:
                 print("magazine: not detected")
             try:

@@ -6,6 +6,25 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
+- **The vendor's calibration rules, computed beside the driver's own
+  (offline; nothing sent to the scanner changes).** An external report
+  on the OpticFilm 135 gives the vendor's rules for the AFE offset and
+  gain codes and the dark shading table (SA-003,
+  docs/static-analysis.md). Against our own 3600 dpi capture they
+  reproduce every captured code and the dark upload entry for entry.
+  After each fresh plain calibration the driver now writes what the
+  rules give from the same measurements to diag.json (`vendor_rule`)
+  and adds the gain bracket to the cal.npz export, so reports from
+  other units show where the fitted and replayed values differ from the
+  rule. Not applied, not run on hardware, plain 3600 only.
+- **Magazine sensor on an initialised scanner (documentation, `status`
+  note).** docs/hardware-safety.md now says in which state the sensor
+  check before a scan or load is backed by our own measurement (after
+  an eject: Test 97) and in which it is not (magazine taken out by hand
+  after a load or scan), with the external report that makes the gap
+  matter (SA-004). `of135i status` prints a note in the unmeasured
+  state. No guard added.
+
 - **SANE submission revision v10 prepared offline, NOT pushed.** v9 (the
   seven commits keep their ids, nothing rebased) plus three commits: the
   contributor's two accepted patches (log what the magazine load saw when a

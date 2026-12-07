@@ -320,6 +320,54 @@ latched the magazine three times out of three that day) and has been
 the load flow since. Background in
 [`load-analysis.md`](load-analysis.md).
 
+### The sensor bit and reg 0x32 bit 0x02
+
+`scan` and `load` read the loader sensor before their first write and
+send nothing when it shows no magazine. What that read is worth depends
+on reg 0x32 bit 0x02, which the host writes:
+
+| reg 0x32 bit 0x02 | left by | sensor bit against a removed magazine |
+|---|---|---|
+| set (0x1f) | cold init, the jog, **eject** | measured: it clears (Test 97 part C, 0xfc to 0xf4) |
+| clear (0x1d, 0x05, 0x95) | **load**, **scan** | never measured |
+
+So the ordinary cycle is covered by our own measurement: a magazine
+leaves through `eject`, eject sets the bit, and from there the sensor
+follows the magazine. The open case is a magazine taken out by hand
+while the bit is clear: after a load that did not engage, or pulled from
+a loaded or parked transport. The session that saw the failed load is
+FAILED and asks for a power cycle, but a new process cannot know that.
+
+Why it matters: an external report on the OpticFilm 135 (`07b3:1422`,
+[sasha-nordiclab/opticfilm135](https://github.com/sasha-nordiclab/opticfilm135),
+`docs/protocol.md`, "Unwanted motor run") records the motor starting by
+itself, with no execute pulse sent, when the start-up register table was
+written to an initialised scanner whose holder had been removed, both
+from that project's code and from the vendor's macOS application. The
+same report reads reg 0x32 bit 0x02 as the selector of what the sensor
+bit shows: the loader sensor when set, the transport's home sensor when
+clear, which on that model reads "set" with no holder in. Neither is
+measured on a 135i; both are recorded as SA-004 in
+[`static-analysis.md`](static-analysis.md). This driver writes its base
+table at the start of every scan session, so if the 135i behaves the
+same, the open case above is the one where that write would meet a
+scanner with no magazine.
+
+No guard was added for it: every signal that could tell the two cases
+apart is itself unmeasured in that state, and a guard on a guess could
+refuse ordinary scans. What exists:
+
+- `of135i status` prints a note when the sensor shows a magazine and the
+  bit is clear on an initialised scanner.
+- The rule for the operator: **if the magazine came out any other way
+  than through `eject`, power-cycle the scanner before the next
+  command.**
+
+To close it, read-only: with the scanner loaded (bit clear), run
+`tools/watch_events.py` and note regs 0x32, 0x100 and 0x101; nothing
+more can be read without taking a latched magazine out, which is not
+worth forcing.
+
 `--assume-locked` (in `tools/hwblock.py`) is for controlled development
 use only, when a person has physically confirmed the magazine is seated
 and locked. It skips the sensor precheck; it is **not** a recovery

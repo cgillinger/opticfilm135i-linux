@@ -33,3 +33,25 @@ REG101_MOTOR_BIT = 0x01
 
 # SA-002 (docs/static-analysis.md) -- hypothesis
 WATCH_REGS = (0x31, 0x32, 0x35, 0x37, 0x100, 0x101)
+
+# SA-003 (docs/static-analysis.md) -- hypothesis
+# Covered pixels a black level is the mean of: first index, count.
+CAL_OPTICAL_BLACK = (4, 17)
+
+# SA-003 (docs/static-analysis.md) -- hypothesis
+# Pixels averaged before the maximum is taken as the white level.
+CAL_WHITE_BLOCK = 4
+
+# SA-003 (docs/static-analysis.md) -- hypothesis
+# Levels the black is raised by before the dark lines, and again before
+# the white lines and the scan.
+CAL_LINEDARK = 0x300
+CAL_PIXELDARK = 0x200
+
+# SA-003 (docs/static-analysis.md) -- hypothesis
+# Gain code = int(K - K / gain), clamped to 0..63.
+CAL_GAIN_K = 75.6
+
+# SA-003 (docs/static-analysis.md) -- hypothesis
+# Values dropped at each end of a sample's 128 shading lines.
+CAL_SHADING_TRIM = 16

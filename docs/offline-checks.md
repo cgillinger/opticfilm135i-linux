@@ -77,7 +77,7 @@ for t in test_safety test_cold_reseat test_calibrate test_hwblock \
          test_image_probe test_aperture_crop test_overscan \
          test_dual_overscan test_sweep test_calibration_cache \
          test_film110 test_film110_digitize test_film110_report \
-         test_film110_sideband test_vendor_isolation test_watch_events \
+         test_film110_sideband test_vendor_isolation test_vendor_rule test_watch_events \
          test_buttons test_release_check test_poll test_white_blockage \
          test_cal_wait_scanstop test_cross_unit_check \
          test_cr_mismatch_details test_trace_recorder \

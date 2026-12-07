@@ -85,6 +85,9 @@ but the sensor, lamp and calibration tables were recorded for the 135i,
 and every motor pass on an untested model is a pass nobody has verified
 is safe. If you own another model and want to help, start from
 [`docs/capture-guide.md`](docs/capture-guide.md), not from a patched id.
+For the OpticFilm 135 there is a separate project,
+[sasha-nordiclab/opticfilm135](https://github.com/sasha-nordiclab/opticfilm135)
+(macOS, experimental, not affiliated with this one).
 
 Rules that apply to every unit, even a 135i:
 

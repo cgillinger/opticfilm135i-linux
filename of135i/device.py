@@ -516,6 +516,7 @@ class _PlainCal:
     shading2_stats: dict
     white_dips_diag: list | None
     white_blocked_diag: list | None
+    vendor_rule_diag: dict | None = None   #: SA-003 comparison; None on a cache hit
 
 
 class Scanner:
@@ -2450,6 +2451,7 @@ class Scanner:
             shading2_stats = cache["shading2_stats"]
             white_dips_diag = None       # tables reused, no white measured
             white_blocked_diag = None
+            vendor_rule_diag = None      # nothing measured on a cache hit
             log.info("calibration: reusing cached codes (gain R=%#04x G=%#04x B=%#04x, "
                      "offset R=%#06x G=%#06x B=%#06x)", gain_r, gain_g, gain_b,
                      off_r, off_g, off_b)
@@ -2476,11 +2478,11 @@ class Scanner:
             log.info("computed gain codes: R=%#04x G=%#04x B=%#04x", gain_r, gain_g, gain_b)
 
             # ---- gain-check pair (offset bracket, gain=computed) ---------
-            self._run_phase(
+            gain_check_a_bufs = self._run_phase(
                 tables.CAL_GAIN_CHECK_A,
                 gain_r=bytes([gain_r]), gain_g=bytes([gain_g]), gain_b=bytes([gain_b]),
             )
-            self._run_phase(tables.CAL_GAIN_CHECK_B)
+            gain_check_b_bufs = self._run_phase(tables.CAL_GAIN_CHECK_B)
 
             # ---- shading measurement (offset=computed final) -------------
             off_r, off_g, off_b = calibrate.offset_codes(dark_a, dark_b)
@@ -2543,6 +2545,9 @@ class Scanner:
             shading2_stats = _shading_stats(shading2)
             white_dips_diag = [d.as_dict() for d in white_dips]
             white_blocked_diag = [b.as_dict() for b in white_blocks]
+            vendor_rule_diag = self._vendor_rule_shadow(
+                cal_data, dark_a, dark_b, gain_check_a_bufs, gain_check_b_bufs,
+                shading_meas, (gain_r, gain_g, gain_b), (off_r, off_g, off_b))
 
             # Cache immediately on success -- see __init__'s _cal_cache
             # comment and (d) in the design: a LATER failure (position/
@@ -2569,7 +2574,38 @@ class Scanner:
             dark_b_substituted=dark_b_substituted, warmup=warmup,
             shading_stats=shading_stats, shading2_stats=shading2_stats,
             white_dips_diag=white_dips_diag,
-            white_blocked_diag=white_blocked_diag)
+            white_blocked_diag=white_blocked_diag,
+            vendor_rule_diag=vendor_rule_diag)
+
+    def _vendor_rule_shadow(self, cal_data: dict, dark_a, dark_b,
+                            gain_check_a_bufs, gain_check_b_bufs, shading_meas,
+                            gain: tuple, dark_offset: tuple) -> dict | None:
+        """What the vendor's calibration rules (SA-003, a hypothesis) give
+        from this calibration's measurements, for diag.json. Computed
+        only: nothing here is sent to the scanner and nothing the driver
+        sends depends on it. The gain bracket, measured by every
+        calibration and unused until now, is also added to `cal_data`
+        (the cal.npz export) so a report from another unit can be checked
+        offline. Never raises: a failure is recorded in place of the
+        comparison."""
+        try:
+            # Imported here, not at module level: vendor_rule loads
+            # vendor_derived, which the SANE table generator must never
+            # load, and it imports this module (docs/static-analysis.md).
+            from . import vendor_rule
+            ga = np.frombuffer(gain_check_a_bufs[0], dtype="<u2").reshape(-1, 3)
+            gb = np.frombuffer(gain_check_b_bufs[0], dtype="<u2").reshape(-1, 3)
+            cal_data["gain_check_a"] = np.asarray(ga, dtype=np.uint16)
+            cal_data["gain_check_b"] = np.asarray(gb, dtype=np.uint16)
+            return vendor_rule.report(
+                dark_a=dark_a, dark_b=dark_b, white_line=self._cal_white_line(),
+                gain_check_a=ga, gain_check_b=gb, shading_meas=shading_meas,
+                applied_gain=gain, applied_dark_offset=dark_offset,
+                sent_white_offset=vendor_rule.afe_offsets_in(tables.CAL_WHITE.ops),
+                sent_scan_offset=vendor_rule.afe_offsets_in(tables.CAL_SHADING_VERIFY.ops))
+        except Exception as e:      # diagnostics must never fail a scan
+            log.debug("vendor rule comparison not computed: %s: %s", type(e).__name__, e)
+            return {"error": f"{type(e).__name__}: {e}"}
 
     def _scan_plain(self, frame: int,
                     overscan_mm: float = holder.OVERSCAN_MM) -> tuple[bytes, int]:
@@ -2703,6 +2739,7 @@ class Scanner:
             "shading": shading_stats,
             "shading2": shading2_stats,
             "white_dips": white_dips_diag,
+            "vendor_rule": cal.vendor_rule_diag,
             "white_blocked": white_blocked_diag,
             "feedl": feedl,
             "phase_seconds": dict(self._diag_phase_seconds),
@@ -3279,6 +3316,7 @@ class Scanner:
             "shading": cal.shading_stats,
             "shading2": cal.shading2_stats,
             "white_dips": cal.white_dips_diag,
+            "vendor_rule": cal.vendor_rule_diag,
             "white_blocked": cal.white_blocked_diag,
             "feedl": feedl,
             "sweep": {
