@@ -38,6 +38,8 @@ kept apart from the SANE backend.
 |---|---|---|---|---|---|
 | SA-001 | What does the vendor wait for after the cold-start homing round (our settle check wants reg 0x32 = 0x1f, always reads 0x1d; Test 79)? | Nothing: reg 0x32 bit 0x02 is a host-driven control output. The static finding pointed back to our own captures, which show the vendor SETTING the bit (0x1d -> 0x1f) between move 2 and move 3 of every round; our hand-written cold round omits that write. | Scanapi_x64.dll 1.4.12 (vendor driver DLL), 0x180086250; confirmed in our captures `01-init` (2026-08-29) and the 2026-09-07 latched-magazine start | confirmed in captures; fix implemented 2026-10-12; confirmed on hardware (Test 98), driver and SANE | 98 |
 | SA-002 | What distinguishes a button press from a magazine insert after the bare 0x48 interrupt on EP 0x83 (Test 81)? | Static part: the DLL polls reg 0x32 bit 0x40 (PID 0x1436) and reg 0x31/0x100/0x101 for the loader. Measured (Test 97): the interrupt byte is a button code (the bits a press clears in reg 0x31); a magazine insert gives no interrupt and is seen by polling reg 0x32 bit 0x40 and the presence bits; reg 0x101 bit 0x20 = latched is refuted. | Scanapi_x64.dll 1.4.12 (vendor driver DLL), 0x180137760 (event thread) + our Test 81 captures | confirmed by our own measurement (Test 97) for button codes and insert detection; 0x101 bit 0x20 refuted | 97 |
+| SA-003 | What are the vendor's rules for the AFE offset and gain codes and the dark shading table (our offset and gain were fitted to one unit, the white-line and scan offsets are replayed from it)? | Black = integer mean of 17 covered pixels from index 4; zero offset = 255 - b(0xff) x 127 / (b(0xff) - b(0x80)), rounding towards zero, sign-magnitude register; dark-line offset = zero offset at the applied gain + 0x300 x 127 / diff; scan offset = that + 0x200 x 127 / diff; white = largest mean of 4 neighbouring pixels; gain code = int(75.6 - 75.6 / (target / white)); dark table = trimmed mean (16 dropped at each end of 128). | Third party: sasha-nordiclab/opticfilm135 `docs/protocol.md` (MIT), from the vendor's macOS `ScanApi.framework` 1.0.0.18 for the OpticFilm 135 (`CScan::ZeroOffset`, `MaximizeGain`, `DarkShading`, `CAfe::AdjustOffset`). Not our own analysis. | reproduces our own 3600 dpi capture exactly (`tests/test_vendor_rule.py`); computed beside the driver's values, not sent; not run on hardware | none |
+| SA-004 | What does the loader-sensor bit show once the scanner is initialised, and can a register table written to an initialised scanner start the motor? | Reg 0x32 bit 0x02 selects what reg 0x101 bit 0x08 shows: loader sensor when set, the transport's home sensor when clear (set with no holder in). The start-up table written to an initialised scanner after the holder was removed started the motor with no execute pulse, from the vendor's own application too. | Third party: sasha-nordiclab/opticfilm135 `docs/protocol.md`, measurements and vendor captures on one OpticFilm 135 (`07b3:1422`), plus `CAsic::HolderHomeSensorSel` / `IsLoaderOnHomeSensor`. Not our own analysis, not a 135i. | hypothesis; the bit-set half agrees with our Test 97 part C; the bit-clear half and the motor run are unmeasured on a 135i | none |
 
 ## SA-001 -- state after the cold-start homing round
 
@@ -126,3 +128,58 @@ status: confirmed by our own measurement for the points below):
 The button codes are our own measurements and live in
 `tools/watch_events.py` (`BUTTON_CODES`), not in `vendor_derived.py`.
 `REG101_LATCHED_BIT` and `REG31_INSERT_MARK_MASK` were removed.
+
+## SA-003 -- the vendor's calibration rules
+
+Question: the driver's offset codes for the dark lines come from a margin
+fitted to the reference unit, its gain codes from a fitted target with a
+2 to 4 % residual, and the offsets for the white line (0x18f/0x171/0x183)
+and for the white lines and the scan (0x101/0x005/0x001) are replayed
+from the reference unit's capture on every unit. What does the vendor
+compute?
+
+Source. Not our own analysis: the protocol notes of
+[sasha-nordiclab/opticfilm135](https://github.com/sasha-nordiclab/opticfilm135)
+(MIT), a driver for the OpticFilm 135 (`07b3:1422`), which give the rules
+as read from the vendor's macOS driver and check them against that
+project's own captures. Facts only were taken; no code.
+
+Check against our own capture (`cal-data/capture`, the Windows driver on
+the 135i, 3600 dpi; `tests/test_vendor_rule.py`):
+
+- zero offsets from the gain-0 bracket: 0x18f/0x171/0x183, as captured;
+- dark-line offsets from the bracket at the applied gain: 0x10b/0x10a/
+  0x10b, as captured; scan offsets 0x101/0x005/0x001, as captured;
+- the dark shading upload: equal to the trimmed mean entry for entry
+  (the rounded plain mean the driver uploads matches 23 % of the entries
+  and is within 7 counts elsewhere);
+- gain codes 0x2e/0x21/0x29 with one target for all three channels,
+  anywhere from 54315 to 54826. The 81920 reported for the 135 does not
+  fit. The target is therefore ours, from one capture.
+
+One consequence for reading our own data: the offset register is
+sign-magnitude. 0x10b is -11, not 267 ("12 steps above 0xff", as
+`calibrate.offset_codes` describes it). The fitted rule gives the right
+register value on the reference unit all the same.
+
+Not checked: the white shading rule (the capture's white lines are not
+in `cal-data`), any dual-light (infrared) calibration, any other
+resolution, any other unit.
+
+Where it lives: constants in `of135i/vendor_derived.py`, the arithmetic
+in `of135i/vendor_rule.py`. After each fresh plain calibration the driver
+computes what the rules give from the same measurements and writes the
+comparison to the frame's diag.json (`vendor_rule`); the gain bracket is
+added to the cal.npz export. Nothing sent to the scanner changes.
+
+Promotion needs what the policy asks for: a hardware run with the rules
+applied, on the reference unit and on at least one other, logged in
+`docs/test-log.md`. The diag.json comparisons from other units are the
+evidence to collect first: on the reference unit every code difference
+should read zero.
+
+## SA-004 -- the loader-sensor bit on an initialised scanner
+
+Recorded in [`hardware-safety.md`](hardware-safety.md), "The sensor bit
+and reg 0x32 bit 0x02", with what is measured on a 135i and what is not.
+No driver value depends on it.

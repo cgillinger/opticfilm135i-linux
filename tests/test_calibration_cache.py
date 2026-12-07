@@ -168,7 +168,13 @@ def test_last_cal_data_fresh_then_cached():
     assert d is not None
     assert set(d) == {"white_line", "dark_a", "dark_b", "shading_meas", "verify_meas",
                       "shading_table", "shading_table2", "gain_codes", "offset_codes",
-                      "dpi", "dual"}, sorted(d)
+                      "dpi", "dual", "gain_check_a", "gain_check_b"}, sorted(d)
+    # The gain bracket is exported for offline checks, and the vendor-rule
+    # comparison (SA-003, computed only) is in the diagnostics.
+    assert d["gain_check_a"].dtype == np.uint16 and d["gain_check_a"].shape[1] == 3
+    assert d["gain_check_b"].dtype == np.uint16 and d["gain_check_b"].shape[1] == 3
+    vr = rec.s.last_diag["vendor_rule"]
+    assert vr is not None and "not sent" in vr.get("source", ""), vr
     assert d["white_line"].shape == (3762, 3) and d["white_line"].dtype == np.uint16
     assert d["dark_a"].dtype == np.uint16 and d["dark_a"].shape[1] == 3
     assert d["shading_meas"].shape == (128, 3762, 3) and d["shading_meas"].dtype == np.uint16
@@ -180,6 +186,7 @@ def test_last_cal_data_fresh_then_cached():
     rec.s._scan_plain(frame=2)                      # cache hit: nothing measured
     assert rec.s.last_diag["calibration"] == "cached"
     assert rec.s.last_cal_data is None
+    assert rec.s.last_diag["vendor_rule"] is None   # nothing measured, nothing compared
     print("test_last_cal_data_fresh_then_cached OK")
 
 
