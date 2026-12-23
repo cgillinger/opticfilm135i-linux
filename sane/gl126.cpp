@@ -2152,8 +2152,10 @@ ScanSession CommandSetGl126::calculate_scan_session(const Genesys_Device* dev,
     session.params.contrast_adjustment = dev->settings.contrast;
     session.params.brightness_adjustment = dev->settings.brightness;
     session.params.exposure_lperiod = dev->settings.exposure_lperiod;
-    /* No pixel stagger (the sensor is a single line per colour); the colour
-       line shift is not ignored, for the infrared image either:
+    /* Neither line shift is ignored. The pixel stagger is that of the
+       sensor's two pixel rows, which only the 7200 dpi profile reads
+       (stagger_y in the sensor table, empty for the others). The colour
+       line shift applies to the infrared image too:
        compute_session() takes it from the model's ld_shift and
        build_image_pipeline() inserts the ComponentShiftLines node. An
        earlier version assumed the IR pass had one line per position
@@ -2165,23 +2167,26 @@ ScanSession CommandSetGl126::calculate_scan_session(const Genesys_Device* dev,
        channel mean. So the IR image is aligned like the visible one;
        the delivered line count is unchanged (the crop was the shift's
        width). */
-    session.params.flags = ScanFlag::IGNORE_STAGGER_OFFSET;
+    session.params.flags = ScanFlag::NONE;
 
     compute_session(dev, session, sensor);
     if (pinned) {
         unsigned expect_shift = geo.shift_lines;
         if (session.max_color_shift_lines != expect_shift ||
-            session.output_line_count != geo.delivered_lines + expect_shift ||
+            session.num_staggered_lines != geo.stagger_lines ||
+            session.output_line_count != geo.delivered_lines + expect_shift +
+                                         geo.stagger_lines ||
             session.color_shift_lines_g * 2 != geo.shift_lines)
         {
             /* The model's ld_shift, the motor's base_ydpi and the profile's
                geometry must agree, or the wire count would differ from the
                captured one. Pure computation: nothing has been written. */
             throw SaneException(SANE_STATUS_INVAL,
-                                "gl126: colour shift %u lines and %u output lines do not match "
-                                "profile %s (%u + %u). Nothing was written.",
-                                session.max_color_shift_lines, session.output_line_count,
-                                profile->name, geo.delivered_lines, expect_shift);
+                                "gl126: colour shift %u, pixel stagger %u and %u output lines do "
+                                "not match profile %s (%u + %u + %u). Nothing was written.",
+                                session.max_color_shift_lines, session.num_staggered_lines,
+                                session.output_line_count, profile->name, geo.delivered_lines,
+                                expect_shift, geo.stagger_lines);
         }
         /* The USB source reads every raw line the vendor read: for the plain
            profile the whole register value (5137, its last 8 lines the chunk
@@ -2241,8 +2246,8 @@ void CommandSetGl126::init_regs_for_scan_session(Genesys_Device* dev,
     setup_image_pipeline(*dev, session);
     dev->read_active = true;
     dev->total_bytes_read = 0;
-    /* What the frontend receives: the raw lines less the colour shift the
-       pipeline consumes (the node needs raw line k + 24 for output line k,
+    /* What the frontend receives: the raw lines less the colour shift (and
+       at 7200 dpi the pixel stagger) the pipeline consumes (the node needs raw line k + 24 for output line k,
        so the last raw chunk is still read in full). */
     dev->total_bytes_to_read = static_cast<std::size_t>(session.output_line_bytes_requested) *
                                static_cast<std::size_t>(session.params.lines);

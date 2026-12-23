@@ -28,8 +28,14 @@ one exists; "offline" means implemented and tested without the scanner.
   own capture and on existing scans (docs/protocol-notes.md, "Pixel-row
   stagger at 7200 dpi"). Other resolutions are unaffected, and image
   sizes do not change. A 7200 dpi scan already on disk holds all the
-  data but is not corrected automatically. The SANE backend has the same
-  fault and is not fixed here.
+  data but is not corrected automatically.
+- **SANE backend, 7200 dpi: the same correction (offline; not pushed to
+  the merge request).** The core's existing pixel-stagger step is
+  switched on for the 7200 dpi profile; the frontend gets 4 lines fewer
+  (0.014 mm), and the bytes read from the scanner are the same. Fed with
+  raw lines from the vendor's capture, the built backend's output equals
+  the Python driver's byte for byte. Merge request revision v10 still has
+  the fault.
 - **The vendor's calibration rules, computed beside the driver's own
   (offline; nothing sent to the scanner changes).** An external report
   on the OpticFilm 135 gives the vendor's rules for the AFE offset and

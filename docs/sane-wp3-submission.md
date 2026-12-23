@@ -14,7 +14,16 @@ list. Submitted is not accepted: whether and when anything is merged is
 the maintainers' decision. The completion of B2 is recorded in
 `docs/ROADMAP.md`.
 
-**Revision v10 (prepared offline 2026-12-06) is NOT pushed.** It is v9
+**Revision v11 (prepared offline 2026-12-23) is NOT pushed.** It is v10
+with one commit on top, "genesys: GL126, bring the two pixel rows
+together at 7200 dpi": edges at 7200 dpi had a comb because the sensor's
+two pixel rows, 4 lines apart, were delivered as read
+(`docs/protocol-notes.md`, "Pixel-row stagger at 7200 dpi"). Whether and
+when it is pushed is the owner's decision. Not run on hardware, and the
+package in `sane/wp3-package/` still holds v10.
+
+**Revision v10 (prepared offline 2026-12-06) was pushed to the merge
+request on 2026-12-08** at the maintainer's request. It is v9
 with three commits on top, so nothing is rebased and the base and the
 seven v9 commits keep their ids: two patches from bearyjd (PR #84, author
 kept: log what the magazine load saw when a program op fails; tell the
@@ -22,8 +31,7 @@ operator when to take the magazine out and push it back in, with a next
 step in the load failure message and a `FILM MAGAZINE (GL126)` section in
 the man page), and "genesys: GL126, the slide holder" (a `holder` option,
 `strip` by default or `slide`, with the slide ledger and the slide travel
-bound; issue #70). Whether and when it is pushed to the merge request is
-the owner's decision. The slide path has run on two units at 600 dpi
+bound; issue #70). The slide path has run on two units at 600 dpi
 (`docs/test-log.md`, Test 125 and the external report of 2026-11-15); the
 two bearyjd patches have only been built and checked offline. Export and
 its verification: `sane/wp3-package/README.md`.

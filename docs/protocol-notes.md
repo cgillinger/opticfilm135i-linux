@@ -950,7 +950,10 @@ applies at 7200 dpi, but until 2026-12-23 the driver did not correct it,
 so edges across the strip came out as a fine comb.
 `image.align_pixel_rows()` now moves each row 2 lines, in opposite
 directions, in both the visible and the IR image. Line counts and
-geometry are unchanged. The SANE backend does not correct it yet.
+geometry are unchanged. The SANE backend does the same with the core's
+own pixel-stagger node (`stagger_y`, 0 and 4 lines) and so delivers 4
+lines fewer at 7200 dpi; on one frame's worth of raw lines from the
+vendor's capture its output equals the Python driver's byte for byte.
 
 The external OpticFilm 135 project found the same two rows, 4 lines
 apart, in that model's sensor (issue #93).

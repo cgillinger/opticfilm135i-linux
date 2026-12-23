@@ -553,14 +553,26 @@ std::vector<std::uint8_t> shading_table2_dual(const std::uint8_t* white, std::si
       shift_lines    the colour-line shift consumed on the host, R to B, at
                      this dpi: 24 * dpi / 3600 (the model's ld_shift at the
                      motor's base dpi, scaled as the core scales it);
-      delivered_lines frames[].delivered_lines (the frontend receives this,
-                     not image_lines - shift_lines recomputed; the ledger
-                     is authoritative; a consistency assertion checks the
-                     two agree and throws std::invalid_argument, fail-
-                     closed, if the wiring or the table generation is wrong);
+      stagger_lines  the lines consumed on the host by bringing the sensor's
+                     two pixel rows together: kRowStaggerLines at 7200 dpi,
+                     0 below;
+      delivered_lines frames[].delivered_lines less stagger_lines (the
+                     frontend receives this, not image_lines - shift_lines
+                     recomputed; the ledger is authoritative; a consistency
+                     assertion checks that the ledger value and image_lines
+                     - shift_lines agree and throws std::invalid_argument,
+                     fail-closed, if the wiring or the table generation is
+                     wrong);
       chunk_count    frames[].chunks, bulk reads of chunk_len, the last
                      one shorter when read_lines is not a multiple of
                      lines_per_chunk. */
+/** At 7200 dpi a line holds two rows of 3600 dpi pixels, half a pixel apart
+    across the film and this many lines apart along it: what an even pixel
+    shows on line y, its odd neighbours show on line y + 4. Measured in the
+    infrared and the visible lines of a vendor capture. The sensor table's
+    stagger_y (tables_sensor.cpp) is the same value for the pipeline. */
+constexpr unsigned kRowStaggerLines = 4;
+
 struct FrameGeometry {
     bool dual = false;
     unsigned width = 0;             // raw px read off the wire (profile.image_width)
@@ -572,6 +584,7 @@ struct FrameGeometry {
     unsigned read_lines = 0;
     unsigned image_lines = 0;
     unsigned shift_lines = 0;
+    unsigned stagger_lines = 0;
     unsigned delivered_lines = 0;
     unsigned chunk_len = 0;
     unsigned chunk_count = 0;

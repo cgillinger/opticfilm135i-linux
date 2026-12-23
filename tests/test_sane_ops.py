@@ -2115,10 +2115,14 @@ def test_frame_geometry_all_profiles():
             got = dict(kv.split("=") for kv in _lines(r.stdout)[-1].split()[1:])
             got = {k: int(v) for k, v in got.items()}
             image_lines = e["read_lines"] // 2 if dual else e["read_lines"]
+            # 7200 dpi: bringing the sensor's two pixel rows together takes
+            # 4 lines more (the Python driver repeats its edge lines instead)
+            stagger = 4 if dpi == 7200 else 0
             want = {
                 "dual": int(dual), "width": t.IMAGE_WIDTH, "wire_lines": e["line_register"],
                 "read_lines": e["read_lines"], "image_lines": image_lines, "shift_lines": shift,
-                "delivered_lines": e["delivered_lines"], "chunk_len": t.IMAGE_CHUNK_LEN,
+                "stagger_lines": stagger,
+                "delivered_lines": e["delivered_lines"] - stagger, "chunk_len": t.IMAGE_CHUNK_LEN,
                 "chunk_count": e["chunks"],
                 # feedl_frame1/feedl_pitch: the legacy capture-evidence
                 # fields cmd_geometry also prints (Profile's own, no
