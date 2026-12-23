@@ -140,9 +140,11 @@ def test_split_ir_aligns_ir_channels():
         vis = rng.integers(1000, 30000, size=(n_pos, W, 3), dtype=np.uint16)
         r = n_pos // 2
         col = W // 2
-        ir[r + shift, col, 0] = 1000    # R lags G by `shift`
-        ir[r, col, 1] = 1000            # G
-        ir[r - shift, col, 2] = 1000    # B leads G by `shift`
+        # at 7200 dpi an even column shows the speck 2 lines early
+        row = r - 2 if dpi == 7200 else r
+        ir[row + shift, col, 0] = 1000    # R lags G by `shift`
+        ir[row, col, 1] = 1000            # G
+        ir[row - shift, col, 2] = 1000    # B leads G by `shift`
         raw = np.empty((2 * n_pos, W, 3), dtype="<u2")
         raw[0::2] = ir
         raw[1::2] = vis
@@ -159,6 +161,50 @@ def test_split_ir_aligns_ir_channels():
     # partial specks (r-shift, r, r+shift), which is what v0.1.1 wrote.
     print("test_split_ir_aligns_ir_channels OK (3600/600/7200 dpi: one speck at the G row, "
           "visible untouched)")
+
+
+def test_pixel_rows_in_register_at_7200():
+    """At 7200 dpi an even column shows on line y what its odd neighbours
+    show on line y + 4 (measured on the vendor's capture, visible and IR).
+    Build a dual buffer from one scene with that offset and the colour
+    shift: both images must come out as the scene itself, at the scene's
+    own lines, with the usual line count. Other dpi: columns untouched."""
+    dpi, W, n = 7200, 32, 200
+    shift = image.align_shift(dpi)
+    rng = np.random.default_rng(7200)
+    pad = shift + 2
+    # the same value across a line, so any comb shows as a difference
+    scene = np.repeat(rng.integers(1000, 60000, size=(n + 2 * pad, 1), dtype=np.uint16),
+                      W, axis=1)
+
+    def sensor(lines):
+        out = np.empty((n, W, 3), dtype="<u2")
+        y = np.arange(n) + pad
+        for c, colour in enumerate((-shift, 0, +shift)):    # R lags, B leads
+            out[:, 0::2, c] = lines[y + colour + 2, 0::2]
+            out[:, 1::2, c] = lines[y + colour - 2, 1::2]
+        return out
+
+    raw = np.empty((2 * n, W, 3), dtype="<u2")
+    raw[0::2] = raw[1::2] = sensor(scene)
+    visible, ir = image.split_ir(raw.tobytes(), width=W, dpi=dpi)
+    before = visible.copy()
+    aligned = image.align_channels(visible, dpi=dpi)
+    assert np.array_equal(visible, before), "align_channels must not touch its input"
+    want = scene[pad + shift:pad + n - shift]
+    assert aligned.shape == (n - 2 * shift, W, 3) and aligned.flags["C_CONTIGUOUS"]
+    # The last 2 lines of R and the first 2 of B have no data for one of
+    # the rows (the repeated edge line); everything else is the scene.
+    inner = slice(2, -2)
+    for c in range(3):
+        assert np.array_equal(aligned[inner, :, c], want[inner]), c
+    assert np.array_equal(aligned[..., 1], want)            # G has no such edge
+    assert np.array_equal(ir[shift:-shift][inner], want[inner])
+
+    # Below 7200 dpi there is no such offset: the array itself comes back.
+    for other in (600, 1200, 2400, 3600):
+        assert image.align_pixel_rows(before, other) is before
+    print("test_pixel_rows_in_register_at_7200 OK")
 
 
 # -------------------------------------------------------------- MOCK UsbIo
@@ -659,6 +705,7 @@ def main() -> int:
     tests = [
         test_split_ir_against_capture,
         test_split_ir_aligns_ir_channels,
+        test_pixel_rows_in_register_at_7200,
         test_scan_sequence_matches_trace_ir,
         test_dust_removal_synthetic,
         test_dust_removal_3600_backwards_compatible,

@@ -6,6 +6,17 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
+- **7200 dpi: the sensor's two pixel rows are brought into register
+  (offline; nothing sent to the scanner changes).** At 7200 dpi every
+  other pixel across the film comes from a second sensor row that sits 4
+  lines away along the film. The driver wrote the lines as they came, so
+  edges had a fine comb and lost sharpness. Both the visible and the IR
+  image are now corrected, before dust removal. Measured on the vendor's
+  own capture and on existing scans (docs/protocol-notes.md, "Pixel-row
+  stagger at 7200 dpi"). Other resolutions are unaffected, and image
+  sizes do not change. A 7200 dpi scan already on disk holds all the
+  data but is not corrected automatically. The SANE backend has the same
+  fault and is not fixed here.
 - **The vendor's calibration rules, computed beside the driver's own
   (offline; nothing sent to the scanner changes).** An external report
   on the OpticFilm 135 gives the vendor's rules for the AFE offset and

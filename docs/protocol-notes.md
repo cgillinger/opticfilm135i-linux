@@ -929,6 +929,31 @@ the full `24·dpi/7200` of a plain scan — the visible array has the
 nominal line density (one visible line per physical line). The CLI
 had halved the shift in IR mode (6 instead of 12 at 3600); fixed.
 
+### Pixel-row stagger at 7200 dpi (2026-12-23)
+
+A 7200 dpi line is 10512 px wide because it holds two rows of 3600 dpi
+pixels, half a pixel apart across the film. The rows are also 4 lines
+apart along the film: what an even column shows on line y, its odd
+neighbours show on line y + 4. Measured by shifting the even columns
+against the mean of their odd neighbours and taking the best match:
+
+- the vendor's own 7200 dpi capture, IR lines and visible lines alike,
+  R, G and B: 4 lines wherever film or an edge is in view (15 windows;
+  the mismatch falls by up to 18 times). Six windows on the dark holder
+  carry no signal and give no answer.
+- the driver's 7200 dpi scan and the SANE backend's: 4 lines in nine of
+  nine windows each. A 3600 dpi scan of the driver: 0.
+
+The vendor's ini names the offset (StaggeredLine); pass 10 noted that it
+applies at 7200 dpi, but until 2026-12-23 the driver did not correct it,
+so edges across the strip came out as a fine comb.
+`image.align_pixel_rows()` now moves each row 2 lines, in opposite
+directions, in both the visible and the IR image. Line counts and
+geometry are unchanged. The SANE backend does not correct it yet.
+
+The external OpticFilm 135 project found the same two rows, 4 lines
+apart, in that model's sensor (issue #93).
+
 ### No positioning move in the strip captures
 
 QuickScan calibrates and then runs the scan pass (mode 0x30) straight

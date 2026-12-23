@@ -265,7 +265,9 @@ def split_ir(raw: bytes, width: int = 5184, dpi: int = 3600) -> tuple[np.ndarray
       visible: (lines // 2, width, 3) uint16 -- the odd lines, unchanged
         (the caller aligns and crops them with align_channels).
       ir: (lines // 2, width) uint16 -- the even lines, channels aligned,
-        reduced to a single channel (round of the per-pixel mean).
+        reduced to a single channel (round of the per-pixel mean), and
+        at 7200 dpi the two pixel rows in register (align_pixel_rows;
+        align_channels does the same to the visible image).
     """
     arr = assemble(raw, width)
     n_lines = arr.shape[0]
@@ -279,10 +281,12 @@ def split_ir(raw: bytes, width: int = 5184, dpi: int = 3600) -> tuple[np.ndarray
     # Accumulate in float32 one channel at a time: integer sums below
     # 2**24 are exact, so this equals the float64 mean bit for bit at a
     # third of the memory.
-    acc = np.roll(ir_rgb[..., 0], -shift, axis=0).astype(np.float32) if shift else \
-        ir_rgb[..., 0].astype(np.float32)
-    acc += ir_rgb[..., 1]
-    acc += np.roll(ir_rgb[..., 2], +shift, axis=0) if shift else ir_rgb[..., 2]
+    red, green, blue = (align_pixel_rows(ir_rgb[..., c], dpi) for c in range(3))
+    acc = np.roll(red, -shift, axis=0).astype(np.float32) if shift else \
+        red.astype(np.float32)
+    acc += green
+    acc += np.roll(blue, +shift, axis=0) if shift else blue
+    del red, green, blue
     acc /= 3.0
     ir = np.rint(acc).astype(np.uint16)
     return visible, ir
@@ -574,6 +578,38 @@ def align_shift(dpi: int = 3600) -> int:
     return round(24 * dpi / 7200)
 
 
+#: Line offset between the sensor's two pixel rows at 7200 dpi.
+_ROW_STAGGER_LINES = 4
+
+
+def align_pixel_rows(arr: np.ndarray, dpi: int) -> np.ndarray:
+    """Bring the sensor's two pixel rows into register (7200 dpi only).
+
+    At 7200 dpi a line holds two rows of 3600 dpi pixels, half a pixel
+    apart across the film and 4 lines apart along it: what an even column
+    shows on line y, its odd neighbours show on line y + 4. Measured in
+    both the visible and the IR lines of the vendor's own capture and in
+    the driver's scans (docs/protocol-notes.md, "Pixel-row stagger at
+    7200 dpi"). Uncorrected, every edge across the strip is a comb. The
+    lower resolutions carry no such offset and are returned as they are.
+
+    `arr` is (lines, width[, 3]) at the full sensor width: column parity
+    is the sensor's, so this must run before any crop or rotation. Each
+    row moves half the distance in opposite directions, which leaves the
+    picture where it was; the line count is unchanged and the first/last
+    line is repeated for the 2 lines that have no data at each end.
+    """
+    if dpi != 7200:
+        return arr
+    half = _ROW_STAGGER_LINES // 2
+    out = np.empty_like(arr, order="C")
+    out[half:, 0::2] = arr[:-half, 0::2]
+    out[:half, 0::2] = arr[:1, 0::2]
+    out[:-half, 1::2] = arr[half:, 1::2]
+    out[-half:, 1::2] = arr[-1:, 1::2]
+    return out
+
+
 def align_channels(arr, dpi: int = 3600):
     """Correct the staggered color-line offset of the sensor.
 
@@ -582,12 +618,15 @@ def align_channels(arr, dpi: int = 3600):
     24*dpi/7200 lines and B leads by the same amount (measured -12/+12
     at 3600 dpi, residual 0 after correction). Without this, edges show
     strong RGB fringing. The shifted-in edge lines (wrap artifacts) are
-    cropped away.
+    cropped away. At 7200 dpi the sensor's two pixel rows are brought
+    into register first (align_pixel_rows).
     """
     shift = align_shift(dpi)
     if shift == 0:
         return arr
-    out = np.array(arr, order="C", copy=True)
+    out = align_pixel_rows(arr, dpi)
+    if out is arr:
+        out = np.array(arr, order="C", copy=True)
     out[..., 0] = np.roll(out[..., 0], -shift, axis=0)
     out[..., 2] = np.roll(out[..., 2], +shift, axis=0)
     return out[shift:-shift]
