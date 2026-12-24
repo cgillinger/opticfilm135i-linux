@@ -23,8 +23,18 @@ So: the position command, the pitch and the scanned length are the same
 at every DPI (the scan end lies at the same place on the transport if
 one FEEDL unit is one motor step in every profile), the park sequence is
 the same, and the park's captured end state is the same idle class. The
-only per-DPI difference in PARK is the pair of `0x8b` control writes,
-whose meaning is unknown (replay-analysis.md keeps them verbatim).
+only per-DPI difference in PARK is the pair of `0x8b` control writes.
+
+**Added later:** those writes are the vendor's scan counter in the
+scanner's serial flash (protocol-notes.md, "The scan counter in the
+serial flash"). The payloads differ because the captures were taken one
+after another, not because of the DPI. That rules them out as a cause of
+the shift: hypothesis 2 below, and the parts of hypothesis 1 and of the
+experiment that rest on the payloads, are ruled out. The rest stands as
+written. The driver no longer sends the writes (Test 128). What they are
+was pointed out by the protocol notes of sasha-nordiclab/optiscan135
+(MIT) and checked against this project's own captures; facts only, no
+code.
 
 ## Hypotheses, ranked
 
@@ -41,7 +51,7 @@ whose meaning is unknown (replay-analysis.md keeps them verbatim).
    Testable: the status word after a 2400 park (doctor: e8 idle or still
    busy?), and whether the drift disappears when the next session first
    waits for PARK_COMPLETE.
-2. **The `0x8b` writes parameterise the return distance or speed per
+2. (Ruled out, see above.) **The `0x8b` writes parameterise the return distance or speed per
    DPI**, so different tables leave the carriage at different rest
    positions by design. Testable the same way: doctor after a 2400 park
    shows idle, yet the next 3600 scan is shifted.

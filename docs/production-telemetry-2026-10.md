@@ -115,6 +115,10 @@ on the same unit, polls the data-ready bit at these sites (the
 does not report the stall, so the state word's class is not what the
 data path depends on.
 
+(Later note: reg 0x101 bit 0x01, called the data-ready bit here, is the
+motor-moving bit; see protocol-notes.md, "Reg 0x101 bit map". The polls
+and the figures are unaffected.)
+
 **Change (separate branch, not merged until one strip has been scanned
 with it):** at these sites a status word with the data-ready bit set is
 accepted (the backend's criterion), the non-strict floor is shortened,

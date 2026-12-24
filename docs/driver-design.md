@@ -21,6 +21,12 @@ application's job — the driver is a data layer, SANE backend style.
 | `cli.py` | `of135i scan --frame N --dpi 3600 [--ir] -o out.tiff`, `of135i digitize`, `of135i load`, `of135i eject`, `of135i preview`, `of135i status`, `of135i watch`, `of135i buttons`, `of135i doctor`, `of135i version` |
 | `diag.py` | Read-only hardware health report (`doctor`) and the per-scan `.diag.json` sidecar (see "Diagnostics" below) |
 
+"Exposure block" here and below is the historical name of that register
+batch. Its 0xe0–0xf7 part is line-buffer address ranges, not exposure
+times (protocol-notes.md, "Line-buffer ranges, reg 0x101 and MAXWD";
+pointed out by the protocol notes of sasha-nordiclab/optiscan135 (MIT),
+checked against this project's own captures; facts only, no code).
+
 ## Scan sequence (from segment 03, frames → phases)
 
 1. **prep**: sensor regs 36/3a/33/32, reg 0x03 variants, 0x31=fe,

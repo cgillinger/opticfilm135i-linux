@@ -76,7 +76,12 @@ The same phase sequence as the plain scan, with these differences
 - **POSITION:** the same program; FEEDL frame 1 is 6746 in every dual
   capture against the plain capture's 6743, pitch 10760 in all.
 - **Scan setup:** a three-byte line count (`lines_top/hi/lo`).
-- **PARK:** `park_semantic()` with the profile's own two 0x8b payloads.
+- **PARK:** `park_semantic()`, with the profile's optional 0x19 write.
+  (As written this took the profile's own two `0x8b` payloads. They are
+  the vendor's scan counter in the serial flash and are no longer sent,
+  Test 128; protocol-notes.md, "The scan counter in the serial flash".
+  Pointed out by the protocol notes of sasha-nordiclab/optiscan135 (MIT),
+  checked against this project's own captures; facts only, no code.)
 - **Host side:** `image.split_ir()` takes the odd lines as the visible
   image and the even ones as a single-channel IR image (mean of R, G,
   B — unaligned, see section 3: the IR channels are staggered like the

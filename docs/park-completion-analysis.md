@@ -75,6 +75,12 @@ all; 0x10 varies (f8 vs e8, between captures); 0x04 varies (e8 vs ec,
 on our hardware); 0x02 and 0x01 clear in all. No capture contradicts
 class E/F at the park end.
 
+What the two varying bits are was established later (protocol-notes.md,
+"Reg 0x101 bit map"): 0x10 is set when a pass ran to its line count, so
+e8 against f8 is a pass read short of it (the dual-light passes, and a
+stopped pass) against a complete one; 0x04 is the lamp, so e8 against ec
+is the lamp bit. The rule below is unchanged.
+
 **Rule (PARK_COMPLETE):** a 2-byte reply with the 0x55 ack whose status
 byte satisfies (byte & 0xe3) == 0xe0 — bits 0x80, 0x40, 0x20 set; 0x02
 and 0x01 clear. Ignored: 0x10 and 0x04 (vary within the park-end
