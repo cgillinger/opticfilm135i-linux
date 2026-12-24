@@ -1072,14 +1072,19 @@ Between the re-init's exposure setup and the frame's POSITION batch
    PARK's reg-0x32 handling was fixed for (Test 23/park-completion-
    analysis.md), because nothing here *waits* for reg 0x32 to equal
    this value; it is only set.
-3. Three writes to the `0x51`(channel)/`0x5d`(bank)/`0x5e`(value)
-   register triplet on channels 5, 6, 7, bank 0x5d=0x00, values
-   0x01/0x05/0x00. This is NOT frame 3's calibrated offset: the same
-   channel/bank pattern with an almost identical constant tail
-   (0x01/0x05/0x01) opens `tables.CAL_SHADING_VERIFY` completely
-   unparameterised, before every exposure-block run regardless of
-   context (checked in of135i/tables.py and tables_ir.py) — this is a
-   fixed precondition of the exposure block, not per-frame data.
+3. Three writes to the `0x51`(register)/`0x5d`(high byte)/`0x5e`(low
+   byte) triplet on AFE registers 5, 6, 7 (the offsets), values
+   0x0001/0x0005/0x0000.
+   *Corrected 2026-12-24* (the text here said this was a fixed
+   precondition of the exposure block and not frame 3's offset): these
+   are the offsets the calibration being reused had left in force. The
+   last 5/6/7 writes of that calibration in the same trace (op 14568)
+   are 0x0001/0x0005/0x0000, and other calibrations in the trace end on
+   other values (op 2721: 0x0102/0x0005/0x0101; op 24475:
+   0x0102/0x0003/0x0000). `CAL_SHADING_VERIFY` writes its own captured
+   values (0x0101/0x0005/0x0001 in the plain table) unparameterised, so
+   the driver's `CAL_REWRITE` now replaces these three with what that
+   phase sent.
 4. Three writes to the SAME triplet on channels 2, 3, 4, bank
    0x5d=0x00, values `0x2e`/`0x22`/`0x29` — byte-for-byte
    `tables.CAL_GAIN_CHECK_A`'s gain_r/g/b injection pattern. THESE are
@@ -1090,11 +1095,11 @@ Between the re-init's exposure setup and the frame's POSITION batch
    `CAL_SHADING_MEASURE`/`CAL_SHADING_VERIFY`.
 6. One status-word read (wValue 0x018e), then POSITION.
 
-**No per-frame OFFSET rewrite exists in this range.** The register
-pattern the full calibration uses for offset (same channels 5/6/7, but
-bank 0x5d=0x01, 16-bit hi/lo — `CAL_SHADING_MEASURE`'s offset_r/g/b_hi/lo
-injections, which land on frame 3's actual computed offset, e.g.
-0x0109/0x0109/0x010c in this capture) is never written between re-init
+**The dark-line offset codes are not rewritten** (heading corrected
+2026-12-24; the offsets in force for the scan are, item 3). The values
+the full calibration uses for its dark measurement
+(`CAL_SHADING_MEASURE`'s offset_r/g/b_hi/lo injections, e.g.
+0x0109/0x0109/0x010c in this capture) are never written between re-init
 and POSITION on the skipped frame. Neither the gain nor the offset
 register triplet is ever written by POSITION or SCAN (checked against
 both tables' full op lists) — so the rewrite above is what actually

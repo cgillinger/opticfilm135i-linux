@@ -2140,34 +2140,34 @@ PHASES.append(PARK)
 #      as PARK's own per-table 0x8b payloads).
 #   2. three register writes through the 0x51/0x5d/0x5e triplet (0x51 =
 #      register, 0x5d = the value's high byte, 0x5e = its low byte):
-#      registers 5/6/7 get 0x0001/0x0005/0x0000. Captured constants,
-#      reproduced verbatim, not injected. (This table's own
-#      CAL_SHADING_VERIFY opens with a similar, not identical, set of
-#      constants: 0x0101/0x0005/0x0001.)
+#      registers 5/6/7, the AFE offsets. The captured values,
+#      0x0001/0x0005/0x0000, stay in the ops below as data but are
+#      replaced when the phase is run (injection points offset_*): in
+#      the source capture these writes repeat the offsets of the
+#      calibration being reused, so the driver sends the ones its own
+#      CAL_SHADING_VERIFY left in force (0x0101/0x0005/0x0001).
 #   3. three writes through the same triplet to registers 2/3/4, high
 #      byte 0x00 -- the same pattern as CAL_GAIN_CHECK_A's gain_r/g/b
 #      injection points above. THESE are frame 3's real AFE gain codes
-#      (0x2e/0x22/0x29 in the reference capture) and are this phase's
-#      only injection points.
+#      (0x2e/0x22/0x29 in the reference capture), injected likewise.
 #   4. reg 0x0a=0x48, then the register block 0xd0-0xf8,
 #      byte-for-byte identical to this table's own copy of the same
 #      block in CAL_SHADING_MEASURE/CAL_SHADING_VERIFY.
 #   5. one status-word read (wValue 0x018e) -- informational, matching
 #      what precedes POSITION elsewhere in this table.
 #
-# The offset registers (5/6/7) ARE written by this phase (step 2), though
-# not with the calibrated codes (CAL_SHADING_MEASURE's
-# offset_r/g/b_hi/lo injections sit on those same 0x5d/0x5e bytes). The
-# cached offset codes are logged and recorded in the diagnostics, never
-# sent. Neither
-# gain nor offset registers are written by POSITION or SCAN (checked
-# against both tables' full op lists), so step 3 is what restores the
-# cached gain codes after the re-init. The shading table itself -- which
-# the vendor capture shows surviving PARK in scanner RAM (pass 14) -- is
-# presumably what carries the calibrated offset forward;
-# device.py's Scanner._calibration_rewrite() docstring has the same
-# note next to the code that relies on it.
+# Neither gain nor offset registers are written by POSITION or SCAN
+# (checked against both tables' full op lists), so steps 2 and 3 are what
+# the cached frame is scanned with. The offsets sent are not the cached
+# offset_codes: those are the dark-line codes (CAL_SHADING_MEASURE's
+# offset_r/g/b_hi/lo injections), which CAL_SHADING_VERIFY overrides
+# before the white lines and the scan. Up to 2026-12-24 step 2 was sent
+# as captured, so a cached frame was scanned with R/B offsets that
+# differed from the fresh frame's (CHANGELOG).
 _CAL_REWRITE_INJECTIONS = {
+    'offset_r_hi': ('byte', 7, 3), 'offset_r_lo': ('byte', 7, 5),
+    'offset_g_hi': ('byte', 9, 3), 'offset_g_lo': ('byte', 9, 5),
+    'offset_b_hi': ('byte', 11, 3), 'offset_b_lo': ('byte', 11, 5),
     'gain_r': ('byte', 13, 5), 'gain_g': ('byte', 15, 5), 'gain_b': ('byte', 17, 5),
 }
 CAL_REWRITE = Phase(

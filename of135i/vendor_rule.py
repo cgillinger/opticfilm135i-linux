@@ -24,6 +24,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import vendor_derived as vd
+from .calibrate import afe_offsets_in
 
 OFFSET_REF_LO = 0x80    # the two offsets the bracket is measured at
 OFFSET_REF_HI = 0xFF
@@ -121,23 +122,6 @@ def trimmed_level(measurement: np.ndarray) -> np.ndarray:
     if keep <= 0:
         raise ValueError(f"{a.shape[0]} lines are too few to drop {trim} at each end")
     return np.sort(a.astype(np.int64), axis=0)[trim:-trim].sum(axis=0) // keep
-
-
-def afe_offsets_in(ops) -> list[int] | None:
-    """The last AFE offset register values (addresses 5, 6, 7) an op stream
-    writes, or None if it does not write all three. Reads the driver's own
-    capture-derived tables: what the replay sends for values it does not
-    compute."""
-    found: dict[int, int] = {}
-    for op in ops:
-        d = getattr(op, "data", b"")
-        if getattr(op, "kind", "") != "cw" or len(d) != 6:
-            continue
-        if d[0] == 0x51 and d[2] == 0x5D and d[4] == 0x5E and d[1] in (5, 6, 7):
-            found[d[1]] = (d[3] << 8) | d[5]
-    if set(found) != {5, 6, 7}:
-        return None
-    return [found[5], found[6], found[7]]
 
 
 def report(*, dark_a, dark_b, white_line, gain_check_a, gain_check_b,

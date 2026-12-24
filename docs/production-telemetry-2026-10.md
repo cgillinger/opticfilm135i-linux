@@ -170,6 +170,11 @@ path only, by design, and the production profile is dual: 645 frames
 report `calibration = fresh`, none `cached`. It has had no effect on any
 production scan and is documented as such; it stays for the plain path.
 
+*Note 2026-12-24:* "none `cached`" holds for the data set above only.
+The run manifests show 82 cached frames on 2026-10-28 and 2026-10-31
+(plain 3600, after this analysis was written), so the cache does run in
+production; see CHANGELOG for the offset difference those frames had.
+
 ### 2.6 Column pattern on thin negatives, and the shading measurement
 
 The workflow found horizontal bands in finished pictures from thin
