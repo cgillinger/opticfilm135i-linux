@@ -6,6 +6,10 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
+(nothing yet)
+
+## v0.2.13 — Counter Left Alone — 2026-12-24
+
 - **Cross-unit tool and hardware reports** (offline). The archive no longer
   carries the tester's user name or home path (tar owner names, unscrubbed
   `doctor-*.json` and error text, symlinked home and mount points). New issue
@@ -81,12 +85,12 @@ one exists; "offline" means implemented and tested without the scanner.
   data but is not corrected automatically.
 - **SANE backend, 7200 dpi: the same correction (offline when written,
   run on hardware since in Test 127; not pushed to the merge
-  request).** The core's existing pixel-stagger step is
+  request when written; in revision v13 there since 2026-12-24).** The core's existing pixel-stagger step is
   switched on for the 7200 dpi profile; the frontend gets 4 lines fewer
   (0.014 mm), and the bytes read from the scanner are the same. Fed with
   raw lines from the vendor's capture, the built backend's output equals
-  the Python driver's byte for byte. Merge request revision v10 still has
-  the fault.
+  the Python driver's byte for byte. Merge request revision v10 had
+  the fault; v13 (2026-12-24) does not.
 - **The vendor's calibration rules, computed beside the driver's own
   (offline; nothing sent to the scanner changes).** An external report
   on the OpticFilm 135 gives the vendor's rules for the AFE offset and
@@ -106,7 +110,8 @@ one exists; "offline" means implemented and tested without the scanner.
   matter (SA-004). `of135i status` prints a note in the unmeasured
   state. No guard added.
 
-- **SANE submission revision v10 prepared offline, NOT pushed.** v9 (the
+- **SANE submission revision v10 prepared offline** (not pushed when
+  written; pushed 2026-12-08). v9 (the
   seven commits keep their ids, nothing rebased) plus three commits: the
   contributor's two accepted patches (log what the magazine load saw when a
   program op fails; tell the operator when to take the magazine out, with
@@ -146,8 +151,8 @@ one exists; "offline" means implemented and tested without the scanner.
   and written bytes are identical to before (offline suite
   `test_postscan_perf`, compared against a frozen copy of the old code).
   Merged 2026-11-09 after the offline check (test log): 8 new tests,
-  release check 756 passed, 54 skipped; the eye check on real frames from
-  the owner's unit is still to come.
+  release check 756 passed, 54 skipped; eye check on a real frame from the
+  owner's unit done 2026-11-10 (Test 126).
 - **SANE backend: the slide-holder geometry tables (PR #86, bearyjd,
   offline).** `tools/gen_sane_tables.py` freezes
   `holder.slide_dual_geometry()` for openings 1-4 of each dual profile
@@ -182,9 +187,8 @@ one exists; "offline" means implemented and tested without the scanner.
   `test_sane_geometry` 10 (two new, the compiled slide path against
   `slide_geom_entries()` and `holder.slide_travel_end()`),
   `test_sane_ops` 52, `test_sane_calibration_cache` 6. The hardware
-  run (load, opening 1 and 4, eject through scanimage) is the next step
-  and has not happened; the submission package in `sane/wp3-package/`
-  is still v9 and untouched.
+  run (load, opening 1 and 4, eject through scanimage) followed the same
+  day (Test 125).
 
 ## v0.2.12 — Shiny Side Slides — 2026-11-08
 

@@ -374,7 +374,7 @@ default) that makes `frame` mean opening 1-4, `frame_geometry()` and
 `feedl_for_frame()` taking the holder, and the slide-only travel bound
 (FEEDL + wire travel inside the ceiling) checked before anything is
 sent: written and offline-verified 2026-11-09 against a built backend
-(see CHANGELOG, Unreleased), merged (PR #87) and run on the owner's
+(see CHANGELOG, v0.2.13), merged (PR #87) and run on the owner's
 unit (Test 125). (3) The crop stays
 out: the backend delivers the whole overscan window for a slide as for a
 strip (submission limitation 2); one sentence for the merge request and

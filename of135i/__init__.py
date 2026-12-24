@@ -2,7 +2,7 @@
 
 from .usbio import UsbIo
 
-__version__ = "0.2.12"
-__codename__ = "Shiny Side Slides"
+__version__ = "0.2.13"
+__codename__ = "Counter Left Alone"
 
 __all__ = ["UsbIo", "__version__", "__codename__"]
