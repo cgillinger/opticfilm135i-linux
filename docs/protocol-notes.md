@@ -720,7 +720,8 @@ times out with 0 bytes. Known event codes:
 The eject button is DEAD without a driver process holding the USB
 interface — buttons are software-handled, not firmware-autonomous
 (confirmed pass 4). The `of135i watch` command polls EP 0x83 and
-performs an eject on 0x48 events.
+performs an eject on 0x48 events, and on an Eject press read from reg
+0x31 once that register has read at rest as measured on one unit.
 
 Stale events can accumulate in the endpoint's queue (e.g. a 0x04 left
 over from cold_init homing); the first `read_button()` drains them.

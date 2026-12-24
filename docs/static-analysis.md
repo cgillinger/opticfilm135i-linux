@@ -109,7 +109,7 @@ Measured result (Test 97, 2026-10-12, read-only `tools/watch_events.py`,
 status: confirmed by our own measurement for the points below):
 
 - The interrupt byte is a button code: the bits a press clears in reg 0x31
-  (idle 0xfe). Eject 0x48 (0xb6), Positive 0x20 (0xde), Negative 0x40
+  (idle 0xfe on the reference unit). Eject 0x48 (0xb6), Positive 0x20 (0xde), Negative 0x40
   (0xbe), Custom 0x28 (0xd6). Interrupts only flow once the scanner is
   initialised; cold, reg 0x31 still shows the press but no interrupt comes.
 - A magazine insert or removal gave no interrupt (cold or warm). It is

@@ -6,6 +6,19 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
+- **`watch` no longer ejects from a button register laid out differently
+  (offline; not run on hardware).** The reg 0x31 codes were measured on
+  one unit. On a unit idling at 0xf7, `watch` and `buttons` reported a
+  stray event at rest, and two different buttons' values (0xb7 and 0xb3)
+  were both decoded as Eject, so pressing at least one button other than
+  Eject would have made `watch` eject. The register is now decoded only
+  after it has read at rest ((value & 0x68) == 0x68); otherwise one note
+  gives the value read. A button already held when the command starts is
+  ignored until pressed again. The interrupt path (EP 0x83) is unchanged.
+  The 0xf7 idle value comes from recordings of other owners' units
+  published by the sasha-nordiclab/optiscan135 project
+  (https://github.com/sasha-nordiclab/optiscan135, MIT); facts only were
+  taken, no code.
 - **7200 dpi: the sensor's two pixel rows are brought into register
   (offline; nothing sent to the scanner changes).** At 7200 dpi every
   other pixel across the film comes from a second sensor row that sits 4
