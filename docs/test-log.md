@@ -9453,3 +9453,81 @@ picture's edge and a dust speck, shown as positives at 500 %) and saw
 the comb in the simulated half and smooth edges in the delivered one.
 Not run: the infrared source at 7200 dpi through the same step,
 frames 2-6, the slide holder at 7200 dpi with v11.
+
+## 2026-12-24 — Test 128: the park without the two scan counter writes on hardware (owner's unit) — SANE: load, frame 1 at 3600 dpi, frame 2 at 600 dpi, eject; after a power cycle the Python driver: load, frame 1 at 3600 dpi, frame 2 at 3600 dpi with infrared, eject: every park completed and every following step worked, no poll timeouts in the scans, no difference in sound
+
+Owner's unit, a strip in the strip holder. Two halves, each on a build
+that sends neither of the two `wValue 0x8b` writes (the vendor's scan
+counter) in PARK.
+
+**SANE half.** Backend built from sane-backends worktree
+`wp3-gl126-submission-v12` (`a31a4585b`, v11 plus "genesys: GL126, do
+not write the scan counter when parking"), NOT installed: run through
+`LD_LIBRARY_PATH` with `SANE_DEBUG_GENESYS=4`; `SANE_DEBUG_DLL`
+confirmed that this library was the one loaded. The library's version
+banner reads `1.4.0.365-06c90d` (v11): the version string is from the
+build directory's configure step and was not regenerated. The library
+itself was built after the v12 commit, and the park program in the logs
+has v12's op numbering. Scanner idle-homed after the eject of Test 127
+(same power-on).
+
+| step | command | result |
+|---|---|---|
+| load | `scanimage -n --load-film`, magazine pushed in to the stop | an `ejected` mark from the earlier process applies, no jog; edge seen after ~6.5 s; `loaded` (`reg 0x101 = 0xdc`) |
+| frame 1 | 3600 dpi Color (plain profile) | `positioning to frame 1 (FEEDL 6562)`, POSITION done in 1440 ms; 120 963 348 raw bytes; park poll 3777 ms |
+| frame 2 | 600 dpi Color (dual profile) | `positioning to frame 2 (FEEDL 17272)`, POSITION done in 3588 ms; 9 786 672 raw bytes; park poll 6005 ms |
+| eject | `scanimage -n --eject-film` | eject poll 943 ms, `ejected` |
+
+No poll timeouts. The calibration cache file written by the v12 run was
+moved aside afterwards, as in Test 127.
+
+**Python half, after a power cycle.** Driver from this project's branch
+at commit `3f85b12` (the park change on top of `7983f0b`; the branch was
+later rebased onto `cf26368`, so it did not include that merge's button
+decoding change), default park mode (`semantic`).
+
+| step | command | result |
+|---|---|---|
+| load | `of135i status`, `tools/load_magazine.py` | first call refused with "no magazine present in the slot (loader sensor clear)" before any write (the magazine was not yet in the well); second call: cold start, jog, reinsert, load, status `dc55` |
+| frame 1 | `of135i scan --frame 1`, plain 3600 dpi | FEEDL 6562; gain R 0x2d G 0x20 B 0x26, offsets 0x010a x3; 120 963 348 raw bytes; park 3.77 s; `poll_timeouts` 0; coverage VERIFIED, margins lead 0.571 mm, trail 0.988 mm |
+| frame 2 | `of135i scan --frame 2 --ir`, dual 3600 dpi | FEEDL 17291; gain R 0x2c G 0x21 B 0x27, offsets 0x010a/0x0109/0x010a; 332 937 216 raw bytes; park 5.82 s; `poll_timeouts` 0; coverage VERIFIED (infrared), margins lead 0.732 mm, trail 0.850 mm |
+| eject | `of135i eject` | `ejected` |
+
+The best-effort polls before calibration warned and continued, as usual.
+
+**Images and sound.** Both frames of each half lie whole inside the
+delivered window (looked at on screen by the maintainer's tooling, not
+an eye acceptance by the owner). The owner listened at every pass end
+and reported no difference in sound.
+
+**What this shows and does not.** The park completes, and the next
+positioning, scan and eject work, without the two writes: in both park
+variants (with and without the `0x19` write), in the SANE backend and in
+the Python driver's `semantic` mode. Not run: the Python `verbatim` park
+mode; resolutions other than plain 3600 and dual 600 (SANE) and plain
+and dual 3600 (Python). The run cannot show anything about the counter
+itself: this unit's counter is already past the values that used to be
+replayed.
+
+## 2026-12-24 — Correction to Test 112: the measured edges do not rule out the fixed-start hypothesis
+
+Test 112 says of the measured edges: "That matches neither hypothesis
+the gate was built on (centre: start 1 227; fixed start: start 17 525)."
+That sentence is wrong as written. Recomputed from the same sweep data:
+the aperture edges repeat every 10 760 motor units, so the data cannot
+tell a read start of about 6 590 from one of about 17 350. A start at
+the fixed-start hypothesis, 17 525, predicts all eight measured edges to
+0.2–0.7 mm with no free parameter (the complete lit runs are then
+apertures 3–5, not 2–4; the finder reported the aperture identity as
+unresolved). The 6 590 figure, and with it "19 mm late" in the entry's
+heading, is therefore one of two readings.
+
+Timing (95.3 s in total against an 80 s pass) excludes a 57 mm back-step
+at scan cadence; a fast one is not excluded.
+
+Still unexplained under either reading: the displaced magazine and the
+stalled PARK. The black-and-white sweep stays withdrawn. Entries already
+written are left as they are. The question was raised by reading the
+protocol notes of
+[sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135);
+the recomputation is from this project's own data.
