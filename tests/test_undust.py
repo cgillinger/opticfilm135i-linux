@@ -228,6 +228,32 @@ def test_restore_slide_and_slide_positive():
                 assert progress["dust"]["changed_pixels"] > 0
                 assert bool(_record(a)["turned"]) is turned
                 _assert_restored(a, b)
+    # turned AND anisotropic: the 2400 dpi resolution tags follow the turn
+    raw, width = _slide_raw(2400)
+    for rotate in (0, 90):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            kw = dict(rotate=rotate, slide=True, slide_positive=True)
+            cov, progress = _scan(a, raw, width, 2400, **kw)
+            _scan(b, raw, width, 2400, no_clean=True, **kw)
+            assert cov.verified and progress["dust"]["changed_pixels"] > 0, cov
+            _assert_restored(a, b)
+
+
+def test_restore_110_frame_file():
+    """digitize --film 110 frames go through the same writer: the frame file
+    p<k>-f<N> is restored; the photograph hook gets the cleaned arrays."""
+    raw, width = _strip_raw(600)
+    seen = []
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        for d, no_clean in ((a, False), (b, True)):
+            args = SimpleNamespace(dpi=600, rotate=0, positive=False, ir=True,
+                                   no_clean=no_clean)
+            with _quiet():
+                cli._finish_digitize_frame(args, raw, width, str(Path(d) / "p1-f1.tiff"),
+                                           True, progress={},
+                                           film110=lambda v, i: seen.append(v.copy()))
+        assert len(seen) == 2 and not np.array_equal(*seen)
+        _assert_restored(a, b, stem="p1-f1")
 
 
 def test_restore_digitize_with_a_positive_preview():

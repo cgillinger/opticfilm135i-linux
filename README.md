@@ -787,36 +787,6 @@ at the chosen floor or its opening was empty, 2 when any frame could not
 be processed at all (a missing file, unknown settings, a product in the
 way; this outranks 4).
 
-#### Undoing dust removal
-
-Every frame written with dust removal gets `<stem>.undust.npz` beside it:
-the positions and original values of the pixels the cleaning changed, with
-a SHA-256 of the uncleaned frame (typically about 1-2 MB for a 3600 dpi
-strip frame, more for slides). `of135i undust FILE` (any of the frame's
-names) writes `<stem>-uncleaned.overscan.tiff` and, when `<stem>.tiff` is
-still a crop of the overscan frame, `<stem>-uncleaned.tiff`. No existing
-file is altered; `--overwrite` replaces earlier `-uncleaned` files. It
-writes nothing if the record and the overscan file do not give back the
-recorded frame. Exit 0 when everything was restored, 2 when anything was
-not (an edited product: only the overscan frame is restored).
-
-- The overscan copy is identical to what `--no-clean` would have written.
-  The cropped copy holds the uncleaned pixels of the delivered crop; if
-  coverage was measured on the visible image rather than IR, the crop
-  edges may differ by what `--no-clean` would have chosen.
-- `scan --positive`: the original negative values are in the record, but
-  the positive file cannot be rebuilt, and `undust` refuses.
-- 110 `image<N>.tiff` photographs are not restored directly: restore the
-  frame file (`p<k>-f<N>`) and cut again.
-- A record that cannot be written is only a warning; the frame is
-  delivered as usual. A whole-strip sweep then keeps `sweep.raw`.
-- Frames scanned before this existed have no record.
-
-Verified offline; not run on hardware. The idea of keeping dust removal
-reversible comes from the sasha-nordiclab/optiscan135 project
-(https://github.com/sasha-nordiclab/optiscan135, MIT); the idea only was
-taken, no code.
-
 The exit codes of `watch` are also printed by `of135i watch --help`; the
 text below is the same and a test keeps the two identical.
 
@@ -844,6 +814,36 @@ host info. Every `scan` additionally writes a `<output>.diag.json`
 sidecar per frame with the computed calibration values, phase timings,
 lamp-warmup measurements and poll/mismatch counters — disable with
 `--no-diag`.
+
+#### Undoing dust removal
+
+Every frame written with dust removal gets `<stem>.undust.npz` beside it:
+the positions and original values of the pixels the cleaning changed, with
+a SHA-256 of the uncleaned frame (typically about 1-2 MB for a 3600 dpi
+strip frame, more for slides). `of135i undust FILE` (any of the frame's
+names) writes `<stem>-uncleaned.overscan.tiff` and, when `<stem>.tiff` is
+still a crop of the overscan frame, `<stem>-uncleaned.tiff`. No existing
+file is altered; `--overwrite` replaces earlier `-uncleaned` files. It
+writes nothing if the record and the overscan file do not give back the
+recorded frame. Exit 0 when everything was restored, 2 when anything was
+not (an edited product: only the overscan frame is restored).
+
+- The overscan copy is identical to what `--no-clean` would have written.
+  The cropped copy holds the uncleaned pixels of the delivered crop; if
+  coverage was measured on the visible image rather than IR, the crop
+  edges may differ from what `--no-clean` would have chosen.
+- `scan --positive`: the original negative values are in the record, but
+  the positive file cannot be rebuilt, and `undust` refuses.
+- 110 `image<N>.tiff` photographs are not restored directly: restore the
+  frame file (`p<k>-f<N>`) and cut again.
+- A record that cannot be written is only a warning; the frame is
+  delivered as usual. A whole-strip sweep then keeps `sweep.raw`.
+- Frames scanned before this existed have no record.
+
+Verified offline; not run on hardware. The idea of keeping dust removal
+reversible comes from the sasha-nordiclab/optiscan135 project
+(https://github.com/sasha-nordiclab/optiscan135, MIT); the idea only was
+taken, no code.
 
 ### When something goes wrong
 
