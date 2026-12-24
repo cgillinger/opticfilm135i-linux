@@ -537,7 +537,7 @@ class _FrameScanner:
 
 def test_scan_and_digitize_commands():
     with tempfile.TemporaryDirectory() as d:
-        with _patched(cli, "_run_writing_session", lambda body: body(_FrameScanner())):
+        with _patched(cli, "_run_writing_session", lambda body, stopped=None: body(_FrameScanner())):
             for fail, out in ((False, "a.tiff"), (True, "b.tiff")):
                 with _patched(np, "savez_compressed",
                               _boom if fail else np.savez_compressed), _quiet() as (_, err):

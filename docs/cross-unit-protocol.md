@@ -122,7 +122,10 @@ still written: `summary.json` (result `interrupted` or `error`),
 `report.md` and the tarball. After an interrupt the tool sends nothing
 more, not even the final `doctor`, and prints that the scanner must be
 power-cycled before any further command. The exit code is 130 (1 for
-an error).
+an error). (The driver itself may return the holder when Ctrl-C lands
+while a scan is delivering image data, docs/hardware-safety.md; verified
+offline, not run on hardware. The tool does not check for that, and its
+advice stands.)
 
 **Abort rule.** If the holder grinds, scrapes or stops, switch the
 scanner off at its power switch (docs/hardware-safety.md, "Recovery after
@@ -440,8 +443,12 @@ says `dark_b is residual`. Do: power-cycle, do not run eject (section 10),
 send the tarball.
 
 **6. Ctrl-C at the prompt or during a scan.** At the `load` prompt the
-prompt itself says a power cycle is then required. During a scan the
-driver marks the session failed and sends nothing more; an interrupted
+prompt itself says a power cycle is then required. During a scan there are
+two cases. While a scan pass is delivering image data (after its first
+complete chunk), the driver finishes the current chunk, parks, says that
+no power cycle is needed and exits 130 (docs/hardware-safety.md; verified
+offline, not run on hardware). At any other time during a scan the driver
+marks the session failed and sends nothing more; such a
 scan can leave the engine running (register 0x01 = 0x23, the state
 behind Test 11d), which is why nothing may be sent afterwards (item 4).
 The tool still writes `summary.json`, `report.md` and the tarball, sends

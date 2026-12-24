@@ -465,7 +465,7 @@ def _run(args, scanner):
     """Run _cmd_digitize with a fake scanner; returns (rc, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     orig = cli._run_writing_session
-    cli._run_writing_session = lambda body: body(scanner)
+    cli._run_writing_session = lambda body, stopped=None: body(scanner)
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = cli._cmd_digitize(args)
@@ -669,7 +669,7 @@ def test_sweep_busy_lock_exits_3_records_nothing():
     record, no kept-raw note, no power-cycle advice."""
     with tempfile.TemporaryDirectory() as d:
         orig = cli._run_writing_session
-        cli._run_writing_session = lambda body: 3
+        cli._run_writing_session = lambda body, stopped=None: 3
         err = io.StringIO()
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):

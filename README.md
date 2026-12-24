@@ -414,7 +414,10 @@ know about:
   The white-line check that caught this stays as a guard: a scan whose
   lamp never reaches a stable usable level fails instead of producing a
   flat image (`--warmup-budget`, 60 s by default).
-- **After an interrupted scan, power-cycle before anything else.** A
+- **After an interrupted scan, power-cycle before anything else.** (One
+  exception, verified offline; not run on hardware: Ctrl-C while a scan
+  pass is delivering image data returns the holder, and the command says
+  that no power cycle is needed. See docs/hardware-safety.md.) A
   session that is aborted inside a phase (Ctrl-C, a crash, a USB
   timeout) can leave the scan engine running (reg 0x01 reads 0x23
   rather than the idle 0x22). Starting a new session on top of that
@@ -665,7 +668,7 @@ recorded or on-disk roll, an existing roll is not overwritten without
 `--force` (which first clears that roll's previous `fN.tiff`, `-ir`,
 `-preview`, `.diag.json` and `.undust.npz` files by exact name, so the dir
 is not a mix of two runs; `-uncleaned` copies and your own files stay), and an interrupted strip is recorded
-failed and re-run whole
+failed (`interrupted` when a Ctrl-C stopped a scan pass and the holder was returned) and re-run whole
 (there is no mid-strip resume). The manifest records per-frame calibration
 and whether a residual dark_b was auto-corrected (docs/test-log.md
 Test 32–33).
@@ -876,7 +879,10 @@ that frame; the overscan raw and the sidecar are kept), `5` 110 film only:
 a product was refused or photographs were written unnumbered, `75` watch eject raised or was
 interrupted (power-cycle before restarting; do not auto-restart, see `watch`
 above; a failed watch eject used to exit 1), `130` interrupted (Ctrl-C
-anywhere except idle `watch` (0) and a `watch` eject (75)).
+anywhere except idle `watch` (0) and a `watch` eject (75)). The exit code
+is 130 also when Ctrl-C stopped a scan pass and the holder was returned
+(verified offline; not run on hardware): the message then says no power
+cycle is needed, and nothing was written for that frame.
 
 ### Release check
 

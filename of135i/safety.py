@@ -276,6 +276,25 @@ class ShortTransferError(SafetyError):
         self.pulse = pulse
 
 
+class PassStoppedError(Of135iError):
+    """The operator stopped a scan pass while image data was arriving, and
+    the pass's normal PARK completed: the holder was returned, the session
+    is still ARMED and no power cycle is needed. Not a SafetyError. No
+    data is delivered. ``complete`` is True when the request came too late
+    to shorten the pass. ``frame`` is None for a whole-strip sweep."""
+
+    def __init__(self, *, operation: str, frame: int | None, chunks_read: int,
+                 chunks_total: int, lines: int, complete: bool):
+        super().__init__(f"{operation} stopped by the operator after chunk "
+                         f"{chunks_read} of {chunks_total}")
+        self.operation = operation
+        self.frame = frame
+        self.chunks_read = chunks_read
+        self.chunks_total = chunks_total
+        self.lines = lines
+        self.complete = complete
+
+
 # ------------------------------------------------------------------ session
 
 
@@ -317,6 +336,14 @@ class HardwareSession:
         self.operations: list[str] = []
         self.failure: dict | None = None
         self.refusal: dict | None = None
+        # Operator stop mid-pass (see request_stop).
+        self.stop_scope = False
+        self.stop_requested = False
+        self.stop: dict | None = None
+        #: Set by the CLI while its SIGINT handler is installed; without it
+        #: no scan pass opens a stop scope.
+        self.stop_handler_installed = False
+        self.last_execute_pulse_utc: str | None = None
         self._lock = threading.RLock()
 
     # ------------------------------------------------------ verdicts
@@ -461,6 +488,49 @@ class HardwareSession:
             if pulse:
                 self.execute_pulses += 1
             self.last_write_utc = _now()
+            if pulse:
+                self.last_execute_pulse_utc = self.last_write_utc
+
+    # ------------------------------------------------------ operator stop
+
+    def open_stop_scope(self) -> None:
+        """Image data is arriving in a scan pass: from here a stop request
+        is taken. Clears any earlier request."""
+        self.stop_requested = False
+        self.stop_scope = True
+
+    def close_stop_scope(self) -> None:
+        self.stop_scope = False
+
+    def seal_stop_scope(self) -> None:
+        """At PARK: take no first request any more; if one was already
+        accepted the scope stays open, so that repeats are ignored. Closed
+        before the flag is read, so a signal in between is either refused
+        or seen."""
+        if self.stop_requested:
+            return
+        self.stop_scope = False
+        if self.stop_requested:
+            self.stop_scope = True
+
+    def request_stop(self) -> bool:
+        """Ask the running pass to stop at its next chunk boundary. Called
+        from a signal handler, so it takes no lock and only sets a flag.
+        False (nothing changed) outside the scope or in a session that is
+        not ARMED: the caller then treats the interrupt as usual. Once a
+        request has been accepted, repeats answer True (and are thereby
+        ignored) until the next pass, unless the session fails."""
+        if self.state is not SessionState.ARMED or self.failure is not None:
+            return False
+        if self.stop_requested:
+            return True
+        if not self.stop_scope:
+            return False
+        self.stop_requested = True
+        return True
+
+    def note_stop(self, record: dict) -> None:
+        self.stop = dict(record)
 
     # ------------------------------------------------------- operations
 
@@ -504,6 +574,8 @@ class HardwareSession:
                 "operations": list(self.operations),
                 "failure": dict(self.failure) if self.failure else None,
                 "refusal": dict(self.refusal) if self.refusal else None,
+                "stop_requested": self.stop_requested,
+                "stop": dict(self.stop) if self.stop else None,
             }
 
     def describe_failure(self) -> str:

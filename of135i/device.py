@@ -244,6 +244,14 @@ _PARK_WAIT_B_TIMEOUT = 100.0
 # the patience is.
 _PARK_POLL_INTERVAL = 0.02
 
+#: Operator stop mid-pass (Scanner._stop_gate): the fewest wire lines read
+#: before a stop request is acted on (a request below it is held), and the
+#: light modes in which a stop is taken at all. 726 lines is the
+#: least-progressed stop seen in this project's own captures of the vendor
+#: software (a dual-light pass). Verified offline; not run on hardware.
+_STOP_MIN_WIRE_LINES = 726
+_STOP_LIGHT_MODES = ("dual", "plain")
+
 # cold_init()'s "engine reached the done class" wait, at both of its sites
 # (the opening one in _cold_init_body and the per-round one in
 # _cold_homing_round). Non-raising: poll_status_word logs and continues.
@@ -620,6 +628,13 @@ class Scanner:
         # that purpose.
         self.park_mode: str = "semantic"
 
+        # Operator stop mid-pass (see _stop_gate): the running pass's
+        # (lines per chunk, chunk count), and the record of a stop that
+        # was honoured in it.
+        self._stop_pass: tuple[int, int] | None = None
+        self._stop_record: dict | None = None
+        self._stop_wait_logged = False
+
         # Calibration-buffer capture (see _CalCapture / DUMP_CAL_ENV):
         # active only when the env var names an output directory. Held for
         # the whole session so a batch accumulates in memory and flushes
@@ -790,7 +805,9 @@ class Scanner:
     def _exec_ops(self, ops: list[Op], strict_polls: frozenset[int] = frozenset(),
                   strict_mask: int = LOAD_STATUS_MASK,
                   poll_timeout_scale: float = 1.0, *,
-                  chunk_sink: Callable[[bytes], None] | None = None) -> list[bytes]:
+                  chunk_sink: Callable[[bytes], None] | None = None,
+                  stop_desc: bytes | None = None,
+                  stop_check: Callable[[int], bool] | None = None) -> list[bytes]:
         """Execute a verbatim op list with replay_trace.py semantics:
 
           - cw: ctrl_transfer verbatim; if it's a wv=0x82 buffer
@@ -820,6 +837,14 @@ class Scanner:
         empty -- a multi-GB sweep never accumulates in memory. Nothing
         else changes.
 
+        ``stop_desc`` / ``stop_check`` (operator stop, scan phases only):
+        before each image descriptor (``stop_desc`` is its data) after the
+        first, ``stop_check(k)`` is asked with the number k of
+        descriptors' worth of data read so far; True ends the phase there,
+        with that descriptor and everything after it unsent. The stop
+        envelope requires every chunk so far to have been read in full, so
+        it is not asked again once a bulk read in a chunk came back short.
+
         Refuses to run outside a hardware operation (see _operation):
         this is the only way op streams reach the wire, and every
         caller must therefore be a guarded public method.
@@ -833,6 +858,8 @@ class Scanner:
         dev = self.io.dev
         collected: list[bytes] = []
         cur: bytearray | None = None
+        image_descs = 0
+        short_read = False
 
         def flush() -> None:
             nonlocal cur
@@ -848,6 +875,11 @@ class Scanner:
                 time.sleep(min(op.dt, _PACE_CAP))
 
             if op.kind == "cw":
+                if stop_desc is not None and op.wv == 0x0082 and op.data == stop_desc:
+                    if image_descs and not short_read and stop_check(image_descs):
+                        flush()
+                        break
+                    image_descs += 1
                 if op.wv == 0x0082 and op.br == 0x04 and len(op.data) == 8:
                     flush()
                     if op.wi != 1:
@@ -920,6 +952,8 @@ class Scanner:
                         raise
                     cap.note_read(self.session.phase, op.length, len(data),
                                   _t0, time.monotonic(), None)
+                if stop_desc is not None and image_descs and len(data) < op.length:
+                    short_read = True
                 if cur is not None:
                     cur.extend(data)
             else:
@@ -1149,6 +1183,8 @@ class Scanner:
     def _run_phase(self, phase: Phase, strict_polls: frozenset[int] = frozenset(),
                    strict_mask: int = LOAD_STATUS_MASK, poll_timeout_scale: float = 1.0,
                    *, chunk_sink: Callable[[bytes], None] | None = None,
+                   stop_desc: bytes | None = None,
+                   stop_check: Callable[[int], bool] | None = None,
                    **inject) -> list[bytes]:
         """Execute a phase's full op stream (with injections applied),
         returning its collected read buffers.
@@ -1159,19 +1195,101 @@ class Scanner:
         """
         ops = phase.patched(**inject) if inject else phase.ops
         self.session.phase = phase.name
+        extra = {}
+        if chunk_sink is not None:
+            extra["chunk_sink"] = chunk_sink
+        if stop_desc is not None:
+            extra.update(stop_desc=stop_desc, stop_check=stop_check)
         t0 = time.monotonic()
         try:
-            if chunk_sink is None:
-                return self._exec_ops(ops, strict_polls=strict_polls,
-                                      strict_mask=strict_mask,
-                                      poll_timeout_scale=poll_timeout_scale)
             return self._exec_ops(ops, strict_polls=strict_polls,
                                   strict_mask=strict_mask,
-                                  poll_timeout_scale=poll_timeout_scale,
-                                  chunk_sink=chunk_sink)
+                                  poll_timeout_scale=poll_timeout_scale, **extra)
         finally:
             dt = time.monotonic() - t0
             self._diag_phase_seconds[phase.name] = self._diag_phase_seconds.get(phase.name, 0.0) + dt
+
+    # ----------------------------------------------------- operator stop
+
+    def _stop_gate(self, lines_per_chunk: int, n_chunks: int,
+                   light_mode: str) -> Callable[[int], bool]:
+        """The ``stop_check`` of one scan pass (see _exec_ops). It acts
+        only while k < n_chunks, and it opens the scope only when a stop
+        handler is installed (session.stop_handler_installed): after the last chunk the pass's own tail
+        always runs (dual 3600's tail issues a descriptor with the same
+        data as an image read). After the first complete chunk it opens the session's stop scope (semantic
+        park and a light mode in _STOP_LIGHT_MODES only); it answers True
+        once a stop is requested and _STOP_MIN_WIRE_LINES wire lines have
+        been read. Verified offline; not run on hardware."""
+        self._stop_pass = (lines_per_chunk, n_chunks)
+
+        def check(k: int) -> bool:
+            if k >= n_chunks:
+                return False
+            session = self.session
+            if (k == 1 and session.stop_handler_installed and self.park_mode == "semantic"
+                    and light_mode in _STOP_LIGHT_MODES):
+                session.open_stop_scope()
+                log.info("image data arriving (chunk 1 of %d): Ctrl-C from here stops "
+                         "the pass and returns the holder", n_chunks)
+            lines = k * lines_per_chunk
+            if not (session.stop_scope and session.stop_requested):
+                return False
+            if lines < _STOP_MIN_WIRE_LINES:
+                self._note_stop_waiting()
+                return False
+            log.info("stop requested: pass stopped after chunk %d of %d (%d lines); "
+                     "sending PARK", k, n_chunks, lines)
+            now = datetime.now(timezone.utc)
+            pulse = session.last_execute_pulse_utc
+            self._stop_record = {
+                "chunks_read": k,
+                "seconds_since_execute": (
+                    round((now - datetime.fromisoformat(pulse)).total_seconds(), 3)
+                    if pulse else None),
+                "utc": now.isoformat(),
+            }
+            return True
+
+        return check
+
+    def _note_stop_waiting(self) -> None:
+        """Tell the operator once that an accepted stop request is being
+        held. Never called from the signal handler."""
+        if not self._stop_wait_logged:
+            self._stop_wait_logged = True
+            log.info("stop requested: waiting for the current data to finish before "
+                     "returning the holder")
+
+    def _begin_stop_pass(self) -> None:
+        """Forget any earlier pass's stop request before a new pass."""
+        self.session.stop_requested = False
+        self._stop_wait_logged = False
+        self._stop_record = None
+        self._stop_pass = None
+
+    def _raise_if_stopped(self, operation: str, frame: int | None) -> None:
+        """After a pass's operation ended normally (its PARK included):
+        record a requested stop and raise PassStoppedError."""
+        session = self.session
+        if not session.stop_requested:
+            return
+        lines_per_chunk, n_chunks = self._stop_pass
+        rec = self._stop_record or {"chunks_read": n_chunks, "seconds_since_execute": None,
+                                    "utc": datetime.now(timezone.utc).isoformat()}
+        k = rec["chunks_read"]
+        park_s = self._diag_phase_seconds.get("park")
+        status = (self._diag_park_waits or {}).get("b_last")
+        log.info("holder returned (status word %s after %.2f s)", status, park_s or 0.0)
+        session.note_stop({
+            "operation": operation, "phase": "scan", "chunks_read": k,
+            "chunks_total": n_chunks, "lines": k * lines_per_chunk,
+            "seconds_since_execute": rec["seconds_since_execute"], "utc": rec["utc"],
+            "park_seconds": park_s, "end_status": status,
+        })
+        raise safety.PassStoppedError(
+            operation=operation, frame=frame, chunks_read=k, chunks_total=n_chunks,
+            lines=k * lines_per_chunk, complete=k == n_chunks)
 
     # -------------------------------------------------------------- park
 
@@ -1197,6 +1315,12 @@ class Scanner:
         checked against this project's own captures of the vendor's
         software; facts only were taken, no code. The tables keep the
         two ops, as capture data."""
+        # Once a stop request has been accepted, further Ctrl-C is ignored
+        # until this park has ended. Without one, Ctrl-C interrupts the
+        # park, as it always has.
+        self.session.seal_stop_scope()
+        if self.session.stop_requested and self._stop_record is None:
+            self._note_stop_waiting()       # too late to shorten the pass
         if self.park_mode == "verbatim":
             self._run_phase(replace(t.PARK, ops=[
                 op for op in t.PARK.ops
@@ -2351,14 +2475,21 @@ class Scanner:
                     f"around the measured aperture. {safety.NO_COMMANDS_SENT}")
             if overscan_mm is None:
                 overscan_mm = holder.OVERSCAN_MM
-        with self._operation("scan"):
-            self._prepared_for_scan = False
-            if self._cal_capture is not None:
-                self._cal_capture.set_frame(frame)
-            if t is not None:
-                return self._scan_dual(t, frame=frame, lines=lines,
-                                       overscan_mm=overscan_mm, slide=slide)
-            return self._scan_plain(frame=frame, overscan_mm=overscan_mm)
+        self._begin_stop_pass()
+        try:
+            with self._operation("scan"):
+                self._prepared_for_scan = False
+                if self._cal_capture is not None:
+                    self._cal_capture.set_frame(frame)
+                if t is not None:
+                    result = self._scan_dual(t, frame=frame, lines=lines,
+                                             overscan_mm=overscan_mm, slide=slide)
+                else:
+                    result = self._scan_plain(frame=frame, overscan_mm=overscan_mm)
+        finally:
+            self.session.close_stop_scope()
+        self._raise_if_stopped("scan", frame)
+        return result
 
     def _slide_geometry(self, t, slide: int, overscan_mm: float):
         """holder.slide_dual_geometry() for opening ``slide`` on dual table
@@ -2701,6 +2832,8 @@ class Scanner:
                 scan_phase,
                 lines_hi=bytes([(n_lines >> 8) & 0xFF]),
                 lines_lo=bytes([n_lines & 0xFF]),
+                stop_desc=tables.IMAGE_DESC_DATA,
+                stop_check=self._stop_gate(tables.IMAGE_CHUNK_LINES, n_chunks, "plain"),
             )
             # buffers[:n_chunks] are the image data (capture fidelity: the
             # first image descriptor carries wIndex=8, subsequent ones 0 --
@@ -2714,6 +2847,9 @@ class Scanner:
             # PARK's own first op is the captured end-of-access control
             # write (cw wv=0x8d) -- no separate call needed here.
             self._park(tables, ir=False)
+            if self.session.stop_requested:
+                self._cal_cache = None
+                return None
         except Exception:
             # A calibration this scan cached (or reused) may no longer be
             # trustworthy after a failure this far in -- the transport/
@@ -3037,6 +3173,8 @@ class Scanner:
             lines_top=bytes([(n_lines >> 16) & 0xFF]),
             lines_hi=bytes([(n_lines >> 8) & 0xFF]),
             lines_lo=bytes([n_lines & 0xFF]),
+            stop_desc=t.IMAGE_DESC_DATA,
+            stop_check=self._stop_gate(t.LINES_PER_CHUNK, n_chunks, "dual"),
         )
         # buffers[:n_chunks] are the image data. tables_ir's tail issues
         # a further descriptor that the vendor cancelled with no data
@@ -3047,6 +3185,9 @@ class Scanner:
 
         # ---- park ---------------------------------------------------------
         self._park(t, ir=True)
+        if self.session.stop_requested:
+            self._cal_cache = None
+            return None
 
         warmup = self._diag_warmup or {}
         self.last_cal_data = {
@@ -3175,15 +3316,22 @@ class Scanner:
         self._sweep_geometry(t, first, last,
                              overscan_mm if overscan_mm is not None else holder.OVERSCAN_MM,
                              self.position_offset_mm)
-        with self._operation("sweep"):
-            self._prepared_for_scan = False
-            if self._cal_capture is not None:
-                self._cal_capture.set_frame(first)
-            ov = overscan_mm if overscan_mm is not None else holder.OVERSCAN_MM
-            if not ir:
-                return self._sweep_plain(first, last, overscan_mm=ov, sink=sink)
-            return self._sweep_dual(
-                t, first=first, last=last, overscan_mm=ov, sink=sink)
+        self._begin_stop_pass()
+        try:
+            with self._operation("sweep"):
+                self._prepared_for_scan = False
+                if self._cal_capture is not None:
+                    self._cal_capture.set_frame(first)
+                ov = overscan_mm if overscan_mm is not None else holder.OVERSCAN_MM
+                if not ir:
+                    result = self._sweep_plain(first, last, overscan_mm=ov, sink=sink)
+                else:
+                    result = self._sweep_dual(
+                        t, first=first, last=last, overscan_mm=ov, sink=sink)
+        finally:
+            self.session.close_stop_scope()
+        self._raise_if_stopped("sweep", None)
+        return result
 
     @staticmethod
     def _sweep_geometry(t, first: int, last: int, overscan_mm: float,
@@ -3292,9 +3440,14 @@ class Scanner:
                 lines_hi=bytes([(n_lines >> 8) & 0xFF]),
                 lines_lo=bytes([n_lines & 0xFF]),
                 chunk_sink=counting_sink,
+                stop_desc=tables.IMAGE_DESC_DATA,
+                stop_check=self._stop_gate(tables.IMAGE_CHUNK_LINES, n_chunks, "plain"),
             )
 
             self._park(tables, ir=False)
+            if self.session.stop_requested:
+                self._cal_cache = None
+                return None
         except Exception:
             # As _scan_plain: never leave a cache a failed pass didn't earn.
             self._cal_cache = None
@@ -3441,9 +3594,14 @@ class Scanner:
             lines_hi=bytes([(n_lines >> 8) & 0xFF]),
             lines_lo=bytes([n_lines & 0xFF]),
             chunk_sink=counting_sink,
+            stop_desc=t.IMAGE_DESC_DATA,
+            stop_check=self._stop_gate(t.LINES_PER_CHUNK, n_chunks, "dual"),
         )
 
         self._park(t, ir=True)
+        if self.session.stop_requested:
+            self._cal_cache = None
+            return None
 
         warmup = self._diag_warmup or {}
         self.last_cal_data = {

@@ -122,7 +122,7 @@ def _run(d, strip, *, roll=1, force=False, placement=None, frames="1-4",
         no_diag=False, park="verbatim", warmup_budget=None, frames=frames,
         film="110", placement=placement, **flags)
     orig = cli._run_writing_session
-    cli._run_writing_session = lambda body: body(_Fake())
+    cli._run_writing_session = lambda body, stopped=None: body(_Fake())
     out, err = io.StringIO(), io.StringIO()
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
