@@ -38,7 +38,7 @@ structure with more bulk-in ops.
 | cal_shading_measure / _verify | 450 / 455 | 86 (69) / 80 (72) | 0 | 3 / 2 | 0.3 s / 0.1 s | Skeleton + 128-line read (383 chunks). Chunking is derivable from geometry. |
 | cal_shading_upload | 6 | 0 | 0 | 0 | 0 | Pure buffer write (F). |
 | position | 48 | 62 (62) | 0 | 1 (1.6 s) | 1.6 s | Motor block: mode 0x18, FEEDL 0x3d–0x3f, speed regs, 2 slope tables, 0x0f=01, wait 0x101=0xf4. The wait is real motor time. |
-| scan | 8140 | 33 (33) | 0 | 0 | 0.15 s | 3 slope tables (bo), one 31-register block (mode 0x30, FEEDL=1, speed regs, LAMPPWM 0x29, DPISET 0x2a/0x2b, line count 0x25–0x27), 0x01=23, execute, then 223 chunk reads + drain. Everything else is ack reads and the register dump (I). |
+| scan | 8140 | 33 (33) | 0 | 0 | 0.15 s | 3 slope tables (bo), one 31-register block (mode 0x30, FEEDL=1, speed regs, MAXWD 0x29/0x2a, 0x2b, DPISET 0x2c/0x2d, line count 0x25–0x27), 0x01=23, execute, then 223 chunk reads + drain. Everything else is ack reads and the register dump (I). |
 | park | 135 | 39 (9) | 8 | 6 | 11.2 s | Five identical 2 s rounds = one polling loop. Convert to: the 0x8d end-access, lamp/motor off writes (the captured `0x8b` ×2 are the scan counter, not sent), then `wait(0x35 == 0xbb and 0x32 == 0x95, timeout 15 s)` with the RMW on 0x32 done properly. Biggest speed win and biggest RMW risk in one phase. |
 
 Bulk-in op counts per phase in the dual tables are larger (SCAN 20 429
@@ -58,7 +58,9 @@ chunks) but the control skeleton is identical.
   turns two "it worked on this unit" sleeps into checked conditions.
 - **Register values (A)** — model constants by default (green) except
   the yellow set from test-log Test 3 (AFE base values, exposure block
-  0x82–0x87 / 0xe0–0xf7, LAMPPWM, cold-start 0x4F/0x3B/0x3C).
+  0x82–0x87 / 0xe0–0xf7, MAXWD 0x29/0x2a (0xe0–0xf7 are buffer address
+  ranges, not exposure: protocol-notes.md, "Line-buffer ranges, reg 0x101
+  and MAXWD"), cold-start 0x4F/0x3B/0x3C).
 
 ## Conversion order (each step A/B-tested against the verbatim flow)
 

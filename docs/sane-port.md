@@ -316,7 +316,7 @@ buffers. From `tables_dpi*.py`:
 1. **Replay-with-tables, not a motor/sensor model.** The genesys motor
    and sensor tables (`tables_motor.cpp` slope generation, sensor
    exposure/timing) would require register-level semantics we only
-   partly have (pass 17: DPISET, STEPSEL, LAMPPWM, sensor clock phases
+   partly have (pass 17: DPISET, STEPSEL, MAXWD, sensor clock phases
    at 7200). Stage 2 emits the captured per-DPI register sets verbatim
    as C++ tables; the motor/sensor table entries stay placeholders that
    the hooks do not consult. This is what makes the port pure code

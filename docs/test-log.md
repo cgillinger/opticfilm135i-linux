@@ -9483,8 +9483,8 @@ moved aside afterwards, as in Test 127.
 
 **Python half, after a power cycle.** Driver from this project's branch
 at commit `3f85b12` (the park change on top of `7983f0b`; the branch was
-later rebased onto `cf26368`, so it did not include that merge's button
-decoding change), default park mode (`semantic`).
+later rebased onto `cf26368`, where the same park commit is `0210fc2`;
+the run did not include that merge's button decoding change), default park mode (`semantic`).
 
 | step | command | result |
 |---|---|---|
@@ -9493,7 +9493,10 @@ decoding change), default park mode (`semantic`).
 | frame 2 | `of135i scan --frame 2 --ir`, dual 3600 dpi | FEEDL 17291; gain R 0x2c G 0x21 B 0x27, offsets 0x010a/0x0109/0x010a; 332 937 216 raw bytes; park 5.82 s; `poll_timeouts` 0; coverage VERIFIED (infrared), margins lead 0.732 mm, trail 0.850 mm |
 | eject | `of135i eject` | `ejected` |
 
-The best-effort polls before calibration warned and continued, as usual.
+In both scans' sidecars `park_waits` shows neither wait timed out and
+Wait B last read `f855`: frame 1 Wait A 0.004 s, Wait B 3.70 s; frame 2
+Wait A 0.004 s, Wait B 5.75 s. The best-effort polls before calibration
+warned and continued, as usual.
 
 **Images and sound.** Both frames of each half lie whole inside the
 delivered window (looked at on screen by the maintainer's tooling, not

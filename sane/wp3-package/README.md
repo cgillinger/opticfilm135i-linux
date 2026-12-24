@@ -367,7 +367,7 @@ the base and the twelve patches.
 | upstream `genesys_unit_tests` (`make -C testsuite/backend/genesys check`) | PASS (1/1) |
 | upstream `tools/style-check.sh` on the files the series changes | exit 0 |
 | clang build of the genesys backend in the project's CI image (`registry.gitlab.com/sane-project/ci-envs:fedora-39-clang`, clang 17.0.1, `CXXFLAGS=-Werror`; `lib`, `sanei`, `backend/libsane-genesys.la`), then the genesys unit tests there | build exit 0, no warning (`-Werror`); unit tests PASS (1/1) |
-| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at the gcc build in the worktree `sane-wp3-v12` | @@RC@@ |
+| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at the gcc build in the worktree `sane-wp3-v12` | FULL VERIFICATION PASSED, 829 tests passed, 0 skipped, on the committed export (about 8 minutes) |
 | `git bundle verify` in a clone holding the base commit | okay; one prerequisite, `59d255866…` |
 | Route A: fetch from the bundle in a clone without the v12 commits | tip `a31a4585…`, tree `812964d7…`, identical |
 | Route B: `git am` of the twelve patches onto `59d255866` in such a clone | tree `812964d7…`, identical |

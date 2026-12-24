@@ -22,7 +22,9 @@ one exists; "offline" means implemented and tested without the scanner.
   unit: every park completed and the next step worked, through `scanimage`
   (load, plain 3600 dpi, 600 dpi, eject) and through the Python driver's
   `semantic` mode (load, plain 3600 dpi, 3600 dpi with infrared, eject).
-  Not run: the `verbatim` park mode and other resolutions.
+  Not run: the `verbatim` park mode and other resolutions. The run shows
+  nothing about the counter itself (this unit's is already past the values
+  that used to be replayed).
 - **Docs: register meanings, the park's `0x8b` writes, the number of
   units, and a correction to Test 112.** Regs 0xe0-0xf7 are line-buffer
   address ranges (not exposure times), 0x29:0x2a is a maximum width (not
@@ -37,7 +39,9 @@ one exists; "offline" means implemented and tested without the scanner.
   keep their ids and nothing is rebased, so v12 is a fast-forward of v10
   (on the merge request). `sane/wp3-package/` is re-exported as twelve
   patches and a new bundle. Run on hardware in Test 128 (3600 and
-  600 dpi); v12 includes v11's commit, run in Test 127.
+  600 dpi). v11 (the 7200 dpi pixel-row commit, run in Test 127 at frame 1,
+  visible lines; infrared, frames 2 to 6 and the slide holder at 7200 dpi
+  not run) was never pushed on its own and is part of v12.
 - **`watch` no longer ejects from a button register laid out differently
   (offline; not run on hardware).** The reg 0x31 codes were measured on
   one unit. On a unit idling at 0xf7, `watch` and `buttons` reported a
@@ -61,13 +65,6 @@ one exists; "offline" means implemented and tested without the scanner.
   stagger at 7200 dpi"). Other resolutions are unaffected, and image
   sizes do not change. A 7200 dpi scan already on disk holds all the
   data but is not corrected automatically.
-- **SANE submission revision v11 exported, NOT pushed.** v10 (on the
-  merge request since 2026-12-08; its ten commits keep their ids, nothing
-  rebased) plus one commit, the 7200 dpi pixel-row correction below.
-  `sane/wp3-package/` is re-exported as eleven patches and a new bundle.
-  Run on hardware through `scanimage` for frame 1 at 7200 dpi Color (Test
-  127); the infrared source at 7200 dpi, frames 2 to 6 and the slide
-  holder at 7200 dpi have not been run with it.
 - **SANE backend, 7200 dpi: the same correction (offline when written,
   run on hardware since in Test 127; not pushed to the merge
   request).** The core's existing pixel-stagger step is

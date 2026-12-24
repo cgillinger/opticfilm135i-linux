@@ -57,8 +57,8 @@ Diff of 03 (IR off) vs 04 (IR on); registers with differing sequences:
 - reg 0x0c: 0→1 (extra channel/mode bit); reg 0x26:0x27 (16-bit line
   count) doubles: 0x1411→0x297e — two full passes (MultiExposure).
 - The block 0xd1–0xf7 shifts systematically (68→a8, 99→c3, 32→51 …)
-  in the light-switching program. These are buffer address ranges, not
-  exposure times (see "Line-buffer ranges, reg 0x101 and MAXWD" under
+  in the light-switching program. Its 0xe0–0xf7 part is buffer address
+  ranges, not exposure times (the rest was not re-checked; see "Line-buffer ranges, reg 0x101 and MAXWD" under
   pass 17); nothing here shows a longer exposure for the IR pass.
 - NOTE: the register space extends past 0xbf (d1–f7 are used) — the
   init table's 0x01–0xbf is only the base plate.
@@ -738,9 +738,12 @@ The calibration read-back polls that this project's code calls the
 data-ready polls test bit 0x01. The polls are what the captures show and
 are unchanged; only the bit's name is at issue.
 
-An earlier version of this section grouped the upper nibble into state
-classes (busy, transitioning, done). The groups are combinations of the
-bits above, not states of their own.
+Upper nibble state classes (observed in status-word polls; a shorthand
+for combinations of the bits above, not states of their own):
+- 0x9x: busy (scanning)
+- 0xDx: transitioning (motor starting/stopping)
+- 0xEx: transitioning (late phase)
+- 0xFx: done/idle
 
 ### Button / interrupt endpoint (EP 0x83)
 
@@ -876,10 +879,11 @@ instead of 14000) has the same values.
 width: 4 x segment - 1, where segment is the range length above, plus a
 width term. The term is half the number of pixels read per line in the
 3600, 2400 and 7200 dpi profiles and a quarter in the 600 and 1200 dpi
-profiles (their white line, read at DPISET 1200, takes a quarter too),
-the pixel count being the STRPIXEL/ENDPIXEL window times DPISET / 1200.
-This is exact for all nine distinct values written before a pass in this
-project's tables. It is not a lamp duty, and nothing here says that a
+profiles, the pixel count being the STRPIXEL/ENDPIXEL window times
+DPISET / 1200. This is exact for all twelve distinct values in this
+project's tables. What selects half or quarter is not established: the
+600 and 1200 dpi profiles take a quarter also where they read at DPISET
+1200. It is not a lamp duty, and nothing here says that a
 higher resolution gets more light.
 
 ### Total image data per DPI (4-frame strip)
@@ -1064,8 +1068,7 @@ Between the re-init's exposure setup and the frame's POSITION batch
 1. `03=20`, `03=30` (lamp toggle).
 2. `read reg 0x32` (got 0x8f) then `32=8d` — NOT a read-modify-write:
    the written byte differs from the one just read, so this is a plain
-   captured constant (meaning unknown), kept verbatim like PARK's own
-   per-table 0x8b payloads — not the session-variable-value bug class
+   captured constant (meaning unknown), kept verbatim — not the session-variable-value bug class
    PARK's reg-0x32 handling was fixed for (Test 23/park-completion-
    analysis.md), because nothing here *waits* for reg 0x32 to equal
    this value; it is only set.
