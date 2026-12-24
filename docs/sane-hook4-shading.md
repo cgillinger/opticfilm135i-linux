@@ -43,8 +43,7 @@ After the gain checks, `_scan_plain()` runs:
 | H6 | `CAL_SHADING_VERIFY` ops 445–454 (`split_at` = 445) | descriptor wIndex 1, 0x10014000, 45856; ack; 4 bulk OUTs; bulk-done; reads 0x101 / 0x100 / 0x101 | 1 write, 4 bulk OUT |
 
 Neither measurement moves the transport: motor mode 0x02 = 0x00 in
-H1's batch, no FEEDL/mode change in H4's, MOTMFLG clear in the settled
-status (0xa9 / 0xad). They are 128 exposures of the same line — which
+H1's batch, no FEEDL/mode change in H4's. They are 128 exposures of the same line — which
 is why the per-pixel mean is the table. The exit rule after the
 hardware run is the one of hooks 2–3 (§7).
 

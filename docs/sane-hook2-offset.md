@@ -8,6 +8,10 @@ tested offline before the single hardware run. Nothing here has been
 run on hardware; every "verified" below refers to the Python driver's
 hardware record (`test-log.md`), which replays this exact stream.
 
+Note on names: "DATAENB" below is reg 0x101 bit 0x01. That bit has since
+been identified as "motor moving", not "data ready" (`protocol-notes.md`,
+"Reg 0x101 bit map"); the polls are unchanged.
+
 ## Status (2026-09-08, same day)
 
 All five decisions of §8 were taken by Christian and the code is
@@ -126,7 +130,7 @@ If it is W1, the DATAENB condition would fail closed on hardware where
 the verbatim replay succeeded. That is acceptable for the single
 hardware run (it produces evidence, not a stuck scanner: the dark
 exposure carries no motor command — S4/S5 write no mode or FEEDL
-register, and the settled status has MOTMFLG clear — and the exit is
+register — and the exit is
 the power cycle of §7 either way), and it is why
 the alternative is written down now rather than after: **fallback
 condition = upper nibble ∈ {0xA, 0xB} or DATAENB set**, adopted only

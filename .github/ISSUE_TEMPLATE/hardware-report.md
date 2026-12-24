@@ -29,5 +29,6 @@ paths before posting)
 
 **Sidecar:** attach the `.diag.json` file of the affected scan, if one was
 written. It holds transport and calibration data and the settings of the run,
-but its `output` and `cal_data` fields are the file paths as the driver got
-them, which can include your user name. Check and edit those first.
+and also file paths as the driver got them (for example `output` and
+`cal_data`), which can include your user name. Search the file for your user
+name and home directory and edit them out first.

@@ -6,16 +6,13 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
-- **The cross-unit tool's archive no longer carries the tester's user name
-  or home path** (offline). The tar entries had the owner's user and group
-  name; `doctor-*.json` and the tool's error text were not scrubbed; a
-  symlinked home or a mount point named after the user came through.
-- **Issue template for hardware reports**
-  (`.github/ISSUE_TEMPLATE/hardware-report.md`).
-- **Documentation corrections** (no code change): reg 0x101 bit 4 in the
-  protocol notes, comments on what the cached-calibration rewrite writes to
-  the offset registers, old register names in comments and the SANE hook
-  designs, and the merge request description note in the SANE submission doc.
+- **Cross-unit tool and hardware reports** (offline). The archive no longer
+  carries the tester's user name or home path (tar owner names, unscrubbed
+  `doctor-*.json` and error text, symlinked home and mount points). New issue
+  template `.github/ISSUE_TEMPLATE/hardware-report.md`. Documentation
+  corrections, no code change: reg 0x101 bit 4 and bit 0, what the
+  cached-calibration rewrite writes to the offset registers, old register
+  names in comments and the SANE hook designs, the v13 merge request note.
 - **Parking no longer writes the vendor's scan counter (written offline,
   run on hardware since in Test 128).** Every released version, and the SANE backend up to
   submission revision v11, sent two control writes (wValue 0x8b) at the

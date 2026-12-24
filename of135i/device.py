@@ -162,7 +162,7 @@ _WARMUP_STABLE_PCT = 3.0      # consecutive peaks must agree within this
 # exactly the floor, on the three documented benign signatures and
 # nothing else, never followed by a failure; when the poll did match it
 # matched within the phase's first ~10 ms. The accepted-word rules in
-# _poll_one (data-ready bit, state class, reg 0x32 mask) are what end a
+# _poll_one (reg 0x101 bit 0, state class, reg 0x32 mask) are what end a
 # poll early; this floor only bounds the cases none of them covers.
 # Strict completion waits (motor moves) are NOT under this floor.
 # Hardware check: docs/test-log.md Test 100.

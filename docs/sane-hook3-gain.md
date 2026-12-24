@@ -43,8 +43,7 @@ values); the vendor does the same reads, so they are replayed for
 fidelity. The hook logs their means as free evidence.
 
 None of the four steps writes a motor mode or FEEDL that moves the
-transport (G1 writes 0x02 = 0x00), and the settled status after each
-execute pulse has MOTMFLG clear: sensor-only exposures, like the dark
+transport (G1 writes 0x02 = 0x00): sensor-only exposures, like the dark
 phases. The exit rule after the hardware run is therefore the same as
 hook 2's (§7).
 

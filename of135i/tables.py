@@ -2138,31 +2138,28 @@ PHASES.append(PARK)
 #      read, so unlike PARK's reg-0x32 idle-loop step this is a plain
 #      captured constant, kept verbatim, meaning unknown -- same category
 #      as PARK's own per-table 0x8b payloads).
-#   2. three writes to the 0x51/0x5d/0x5e channel-select/bank/value
-#      register triplet on channels 5, 6, 7 with bank 0x5d=0x00 and
-#      values 0x01/0x05/0x00. NOT per-frame calibration data: the same
-#      channel-select/bank pattern with an almost identical constant
-#      tail (0x01/0x05/0x01) opens this table's own CAL_SHADING_VERIFY,
-#      unparameterised, before every exposure-block run regardless of
-#      context. Reproduced verbatim as a fixed precondition of the
-#      exposure block that follows, not injected.
-#   3. three writes to the SAME register triplet on channels 2, 3, 4,
-#      bank 0x5d=0x00 -- byte-for-byte the same channel/bank/register
-#      pattern as CAL_GAIN_CHECK_A's gain_r/g/b injection points above.
-#      THESE are frame 3's real AFE gain codes (0x2e/0x22/0x29 in the
-#      reference capture) and are this phase's only injection points.
+#   2. three register writes through the 0x51/0x5d/0x5e triplet (0x51 =
+#      register, 0x5d = the value's high byte, 0x5e = its low byte):
+#      registers 5/6/7 get 0x0001/0x0005/0x0000. Captured constants,
+#      reproduced verbatim, not injected. (This table's own
+#      CAL_SHADING_VERIFY opens with a similar, not identical, set of
+#      constants: 0x0101/0x0005/0x0001.)
+#   3. three writes through the same triplet to registers 2/3/4, high
+#      byte 0x00 -- the same pattern as CAL_GAIN_CHECK_A's gain_r/g/b
+#      injection points above. THESE are frame 3's real AFE gain codes
+#      (0x2e/0x22/0x29 in the reference capture) and are this phase's
+#      only injection points.
 #   4. reg 0x0a=0x48, then the register block 0xd0-0xf8,
 #      byte-for-byte identical to this table's own copy of the same
 #      block in CAL_SHADING_MEASURE/CAL_SHADING_VERIFY.
 #   5. one status-word read (wValue 0x018e) -- informational, matching
 #      what precedes POSITION elsewhere in this table.
 #
-# The offset registers ARE written by this phase, though not with the
-# calibrated codes. A channel write is 0x51 = register, 0x5d = the value's
-# high byte, 0x5e = its low byte (CAL_SHADING_MEASURE's offset_r/g/b_hi/lo
-# injections sit on 0x5d/0x5e). Step 2 above therefore writes the captured
-# constants 0x0001/0x0005/0x0000 to registers 5/6/7. The cached offset
-# codes are logged and recorded in the diagnostics, never sent. Neither
+# The offset registers (5/6/7) ARE written by this phase (step 2), though
+# not with the calibrated codes (CAL_SHADING_MEASURE's
+# offset_r/g/b_hi/lo injections sit on those same 0x5d/0x5e bytes). The
+# cached offset codes are logged and recorded in the diagnostics, never
+# sent. Neither
 # gain nor offset registers are written by POSITION or SCAN (checked
 # against both tables' full op lists), so step 3 is what restores the
 # cached gain codes after the re-init. The shading table itself -- which
