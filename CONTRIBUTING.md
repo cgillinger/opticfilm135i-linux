@@ -26,4 +26,6 @@ If you got the driver working on another unit, an issue saying so is genuinely
 valuable — cross-unit behaviour is otherwise little known (README, "How
 many units have run it"). The first two such
 reports (issue #35) found a calibration failure the maintainer's unit never
-shows, and one of them came with the fix.
+shows, and one of them came with the fix. For a report from your own scanner
+there is an issue template,
+[`.github/ISSUE_TEMPLATE/hardware-report.md`](.github/ISSUE_TEMPLATE/hardware-report.md).
