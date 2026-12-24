@@ -388,7 +388,9 @@ and NOT pushed**: v9 plus the contributor's two patches (logging,
 load-guidance text), as accepted, and the slide holder as one commit; the
 export is in `sane/wp3-package/` (README) and limitation 9 is rewritten in
 `docs/sane-wp3-submission.md`. Pushing it to the merge request is the
-owner's decision.
+owner's decision. **Pushed 2026-12-08.** Revision v11 (v10 plus the
+7200 dpi pixel-row commit, run on hardware in Test 127) is prepared and
+exported to `sane/wp3-package/`, NOT pushed.
 
 ---
 

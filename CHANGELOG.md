@@ -29,8 +29,16 @@ one exists; "offline" means implemented and tested without the scanner.
   stagger at 7200 dpi"). Other resolutions are unaffected, and image
   sizes do not change. A 7200 dpi scan already on disk holds all the
   data but is not corrected automatically.
-- **SANE backend, 7200 dpi: the same correction (offline; not pushed to
-  the merge request).** The core's existing pixel-stagger step is
+- **SANE submission revision v11 exported, NOT pushed.** v10 (on the
+  merge request since 2026-12-08; its ten commits keep their ids, nothing
+  rebased) plus one commit, the 7200 dpi pixel-row correction below.
+  `sane/wp3-package/` is re-exported as eleven patches and a new bundle.
+  Run on hardware through `scanimage` for frame 1 at 7200 dpi Color (Test
+  127); the infrared source at 7200 dpi, frames 2 to 6 and the slide
+  holder at 7200 dpi have not been run with it.
+- **SANE backend, 7200 dpi: the same correction (offline when written,
+  run on hardware since in Test 127; not pushed to the merge
+  request).** The core's existing pixel-stagger step is
   switched on for the 7200 dpi profile; the frontend gets 4 lines fewer
   (0.014 mm), and the bytes read from the scanner are the same. Fed with
   raw lines from the vendor's capture, the built backend's output equals
