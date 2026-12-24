@@ -14,21 +14,32 @@ list. Submitted is not accepted: whether and when anything is merged is
 the maintainers' decision. The completion of B2 is recorded in
 `docs/ROADMAP.md`.
 
-**Revision v12 (prepared 2026-12-24) is NOT pushed.** It is v11 with one
+**Revision v13 (prepared 2026-12-24) is NOT pushed.** It is v12 with one
+commit on top, "genesys: GL126, say that the backend has run on a second
+unit": wording only, the `.desc` comment and one source comment in
+`gl126.cpp`. No code changes, so the hardware runs remain those made with
+v11 and v12 (Tests 127 and 128). v12's commits keep their ids, so v13 is a
+fast-forward of v10; the push to the merge request is the owner's step:
+`git -C ~/Dokument/Github/sane-wp3-v13 push fork
+wp3-gl126-submission-v13:wp3-gl126-submission-v5` (not run). The package in
+`sane/wp3-package/` holds v13: thirteen commits on base
+`59d255866046e5909208b3da3a6911dd2896a7ec`, tip
+`0506bf62422d4b75aada2b87a7578597d5956a8c`, tree
+`59e7f9da6ee9dd55ab9f289dd76d3fc0b1cb858d`. Proposed description text:
+section 7b.
+
+**Revision v12 (prepared 2026-12-24) was not pushed on its own**; v13
+contains it. It is v11 with one
 commit on top, "genesys: GL126, do not write the scan counter when
 parking": v10 and earlier sent two control writes at the end of every scan
 pass with fixed values copied from captures, and those writes are the
 vendor's scan counter in the scanner's serial flash
 (`docs/protocol-notes.md`, "The scan counter in the serial flash"). The
 commit takes the two writes out of the park program of all six profiles.
-v11's commits keep their ids, so v12 is a fast-forward of v10; the push to
-the merge request is the owner's step. Run on hardware on 2026-12-24
-(Test 128: load, plain 3600 dpi, 600 dpi, eject). The package in
-`sane/wp3-package/` holds v12: twelve commits on base
-`59d255866046e5909208b3da3a6911dd2896a7ec`, tip
+v11's commits keep their ids. Run on hardware on 2026-12-24
+(Test 128: load, plain 3600 dpi, 600 dpi, eject). Tip
 `a31a4585be7c3fef5675a8db0c354be2a2c2fee7`, tree
-`812964d74dab911a0d8f2f3ebcd4aba220f2737f`. Proposed description text:
-section 7b.
+`812964d74dab911a0d8f2f3ebcd4aba220f2737f`.
 
 **Revision v11 (prepared offline 2026-12-23) was not pushed on its own**;
 v12 contains it. It is v10
@@ -107,7 +118,10 @@ the interface is a mock and testing mode is on); (4) `sane_open_impl`/
 `clear_halt` and no-`reset` handling stays); (5) the `.desc` status is
 `:basic`, not `:good`, and the comment says "Experimental: developed and
 tested on a single unit." (the owner's decision, to match how the
-maintainer described the submission). Limitation 6 (process lock) was
+maintainer described the submission). (2026-12-24: the owner changed the
+comment to "Experimental: developed on a single unit; also run on one
+other user's unit.", since the backend has now run on a second unit; in
+v13.) Limitation 6 (process lock) was
 removed and the state-file item rewritten on its own. **Not
 hardware-run.** No hardware run is needed for the lock removal: no byte
 sent to the scanner changes, and the lock itself never caused any USB
@@ -173,7 +187,8 @@ has not started and nothing is merged. §1 has the details.
 | | |
 |---|---|
 | v7 (pushed 2026-10-13) | branch `wp3-gl126-submission-v7`, worktree `~/Dokument/Github/sane-wp3-v7`, base `a8676a6f7d21adf5137936a3b406fbde70795220`, 5 commits, tip `cf21d4327b86ec768c1dbfda25451052c994ee47`, tree `f2a530c170b91065c7b5f8b60b71e4aa73af4257` |
-| v12 (prepared 2026-12-24, NOT pushed) | branch `wp3-gl126-submission-v12`, worktree `~/Dokument/Github/sane-wp3-v12`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 12 commits (the eleven of v11 with their ids, plus the park without the scan counter writes), tip `a31a4585be7c3fef5675a8db0c354be2a2c2fee7`, tree `812964d74dab911a0d8f2f3ebcd4aba220f2737f` |
+| v13 (prepared 2026-12-24, NOT pushed) | branch `wp3-gl126-submission-v13`, worktree `~/Dokument/Github/sane-wp3-v13`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 13 commits (the twelve of v12 with their ids, plus the wording about the second unit), tip `0506bf62422d4b75aada2b87a7578597d5956a8c`, tree `59e7f9da6ee9dd55ab9f289dd76d3fc0b1cb858d` |
+| v12 (prepared 2026-12-24, not pushed on its own) | branch `wp3-gl126-submission-v12`, worktree `~/Dokument/Github/sane-wp3-v12`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 12 commits (the eleven of v11 with their ids, plus the park without the scan counter writes), tip `a31a4585be7c3fef5675a8db0c354be2a2c2fee7`, tree `812964d74dab911a0d8f2f3ebcd4aba220f2737f` |
 | v11 (prepared 2026-12-23, not pushed on its own) | branch `wp3-gl126-submission-v11`, worktree `~/Dokument/Github/sane-wp3-v11`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 11 commits (the ten of v10 with their ids, plus the 7200 dpi pixel rows), tip `06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c`, tree `393d549f1d76de1090d6ffd812e9eb8100be4348` |
 | v10 (pushed 2026-12-08) | branch `wp3-gl126-submission-v10`, worktree `~/Dokument/Github/sane-wp3-v10`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 10 commits (the seven of v9 with their ids, plus the two of bearyjd and the slide holder), tip `4a6b1b4da01af06e34d333d953f405c8492ef5da`, tree `2d7efbcf97f7cca62b83fad7c19be92e1e62efaa` |
 | v9 (pushed 2026-11-08) | branch `wp3-gl126-submission-v9`, worktree `~/Dokument/Github/sane-wp3-v9`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 7 commits (the five of v8 with their ids, plus `8f409b42c` and `18bea9b32`), tip `18bea9b3242d0f099155a6be761273dca55132bb`, tree `60c3bff8768a39b201a2dd0282e733a45273a7de` |
@@ -448,7 +463,9 @@ Earlier work covering the profiles, geometry and image path is in
 *This text, with §6, is the description of merge request !1032 as
 submitted on 2026-09-29. Written to stand on its own as a merge request
 description: no dates, no internal document names, no test numbers.
-Rewritten 2026-09-28 to that standard.*
+Rewritten 2026-09-28 to that standard. The testing paragraph, the last one,
+was revised here on 2026-12-24 (second unit); the replacement is offered in
+section 7b.*
 
 > **genesys: support for the GL126 and the Plustek OpticFilm 135i**
 >
@@ -524,7 +541,9 @@ Rewritten 2026-09-28 to that standard.*
 > evaluates, and the recovery is a power cycle, never an automatic
 > retry.
 >
-> Testing: one unit, over an extended bring-up. Every resolution the
+> Testing: developed and tested on one unit, over an extended bring-up;
+> later revisions have also run their load, scan and eject cycle on a
+> second user's unit (see Known limitations, 1). Every resolution the
 > vendor's captures cover (600, 1200, 2400, 3600, 7200 dpi) plus the
 > infrared pass has been scanned through the backend from `scanimage`.
 > The backend-driven magazine flow, a full load, scan and eject cycle
@@ -533,12 +552,11 @@ Rewritten 2026-09-28 to that standard.*
 > 120 s timeout and both refusals. `tstbackend -l 1` passes against this
 > series (22 965 checks, 0 warnings, 0 errors, no writes to the device);
 > `tstbackend -l 2` and `scanimage -T` were not run, because they cancel
-> a scan mid-pass, which on this unit needs a power cycle, and there is
-> one unit. Interrupting a scan mid-pass leaves the transport unparked
-> and needs a power cycle; no automatic recovery exists, by design.
-> Known limitations are listed below; the most important is that a
-> single unit exists for this work, so nothing here is verified across
-> units.
+> a scan mid-pass, which on this unit needs a power cycle. Interrupting a
+> scan mid-pass leaves the transport unparked and needs a power cycle; no
+> automatic recovery exists, by design. Known limitations are listed
+> below; the most important is that cross-unit verification is limited to
+> that one further unit.
 
 ## 6. Known limitations, to accompany any submission
 
@@ -635,14 +653,17 @@ day. Two edits; everything else stays.
 > supported: the backend has no long-scan mode, and that holder has not
 > been tried.
 
-## 7b. Merge request description edits for v12 (ready to paste, owner posts)
+## 7b. Merge request description edits for v13 (ready to paste, owner posts)
 
-Prepared 2026-12-24, to go with the push of v12, which carries both
-commits made since v10. One addition; everything else stays.
+Prepared 2026-12-24, to go with the push of v13, which carries the three
+commits made since v10. One addition and one replaced paragraph;
+everything else stays. The description on GitLab was last edited by the
+owner after §5 was written, so compare the testing paragraph there before
+replacing it.
 
 **Add after the v10 paragraph (section 7a):**
 
-> Revision v12 adds two commits on top of v10; the base and the ten v10
+> Revision v13 adds three commits on top of v10; the base and the ten v10
 > commits are unchanged. The first: at 7200 dpi the sensor delivers two rows of
 > 3600 dpi pixels in each line, 4 lines apart along the film, and the
 > backend delivered them as read, so edges across the film had a fine
@@ -668,6 +689,30 @@ commits made since v10. One addition; everything else stays.
 > pointed out by the optiscan135 project
 > (github.com/sasha-nordiclab/optiscan135) and checked against captures of
 > the vendor's software.
+>
+> The third commit changes wording only: the `.desc` comment now reads
+> "Experimental: developed on a single unit; also run on one other user's
+> unit.", and a comment in `gl126.cpp` no longer says that only one unit
+> exists. No code changes.
+
+**Replace the testing paragraph (the one starting "Testing:") with:**
+
+> Testing: developed and tested on one unit, over an extended bring-up;
+> later revisions have also run their load, scan and eject cycle on a
+> second user's unit (see Known limitations, 1). Every resolution the
+> vendor's captures cover (600, 1200, 2400, 3600, 7200 dpi) plus the
+> infrared pass has been scanned through the backend from `scanimage`.
+> The backend-driven magazine flow, a full load, scan and eject cycle
+> with no external command, has been run from `scanimage` and from
+> digiKam, including a power-cycled unit with a latched magazine, the
+> 120 s timeout and both refusals. `tstbackend -l 1` passes against this
+> series (22 965 checks, 0 warnings, 0 errors, no writes to the device);
+> `tstbackend -l 2` and `scanimage -T` were not run, because they cancel
+> a scan mid-pass, which on this unit needs a power cycle. Interrupting a
+> scan mid-pass leaves the transport unparked and needs a power cycle; no
+> automatic recovery exists, by design. Known limitations are listed
+> below; the most important is that cross-unit verification is limited to
+> that one further unit.
 
 ## 8. Changes to shared genesys code, hunk by hunk
 
@@ -788,7 +833,7 @@ v10 adds the slide holder (issue #70), with these changes in shared code:
 | `doc/sane-genesys.man` | a `FILM MAGAZINE (GL126)` section (from bearyjd's text patch) and a paragraph on the `holder` option | documentation | none |
 
 v11 brings the two pixel rows together at 7200 dpi, with one change in
-shared code (v12 changes only the GL126 tables):
+shared code (v12 changes only the GL126 tables, v13 only comment and description text):
 
 | file | change | class | effect on other ASICs |
 |---|---|---|---|

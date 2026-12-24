@@ -34,7 +34,14 @@ one exists; "offline" means implemented and tested without the scanner.
   captures. The statements about how many units have run the driver agree
   again. Test 112's edge data do not rule out the fixed-start reading
   (test log). No code change.
-- **SANE submission revision v12 exported, NOT pushed.** v11 plus one
+- **SANE submission revision v13 exported, NOT pushed.** v12 plus one
+  commit: the `.desc` comment now says the backend was developed on a
+  single unit and also run on one other user's unit, and a comment in
+  `gl126.cpp` no longer says only one unit exists (also in `sane/`). No
+  code change; v12's twelve commits keep their ids, so v13 is a
+  fast-forward of v10. `sane/wp3-package/` is re-exported as thirteen
+  patches and a new bundle.
+- **SANE submission revision v12 exported, not pushed on its own.** v11 plus one
   commit, the park without the scan counter writes; v11's eleven commits
   keep their ids and nothing is rebased, so v12 is a fast-forward of v10
   (on the merge request). `sane/wp3-package/` is re-exported as twelve

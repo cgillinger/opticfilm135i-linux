@@ -57,10 +57,9 @@ namespace {
     This is the C++ side of the driver's own safety model and must stay
     equivalent to it: reg 0x01 is read first, and unless it reads 0x22
     (idle, homed) or 0x00 (cold, never homed) the call fails having
-    written nothing. There is exactly one unit in existence and no
-    automatic recovery is attempted: a refusal means the operator
-    power-cycles, not that the backend retries or homes to "fix" the
-    state.
+    written nothing. No automatic recovery is attempted: a refusal
+    means the operator power-cycles, not that the backend retries or
+    homes to "fix" the state.
 
     Called before the first write of any hook that writes. Returns the
     value read so the caller can tell the cold state (0x00) from the

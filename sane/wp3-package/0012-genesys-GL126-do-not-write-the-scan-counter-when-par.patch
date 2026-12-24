@@ -1,7 +1,7 @@
 From a31a4585be7c3fef5675a8db0c354be2a2c2fee7 Mon Sep 17 00:00:00 2001
 From: Christian Gillinger <christian.gillinger@gmail.com>
 Date: Thu, 24 Dec 2026 13:33:33 +0100
-Subject: [PATCH 12/12] genesys: GL126, do not write the scan counter when
+Subject: [PATCH 12/13] genesys: GL126, do not write the scan counter when
  parking
 
 The end of every scan pass contained two control writes with value 0x008b

@@ -1,7 +1,7 @@
 From e671f07f1bfa857be5c4b9bc5bc7c4ef4af748d0 Mon Sep 17 00:00:00 2001
 From: bearyjd <28201062+bearyjd@users.noreply.github.com>
 Date: Sat, 7 Nov 2026 16:23:22 -0500
-Subject: [PATCH 09/12] genesys: GL126, tell the operator when to take the
+Subject: [PATCH 09/13] genesys: GL126, tell the operator when to take the
  magazine out and push it back in; give a next step when the load fails
 
 Text only. The edge wait logs one more line when it starts, the load

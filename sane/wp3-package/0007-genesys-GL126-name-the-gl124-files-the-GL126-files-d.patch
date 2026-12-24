@@ -1,7 +1,7 @@
 From 18bea9b3242d0f099155a6be761273dca55132bb Mon Sep 17 00:00:00 2001
 From: Christian Gillinger <christian.gillinger@gmail.com>
 Date: Thu, 5 Nov 2026 20:07:19 +0100
-Subject: [PATCH 07/12] genesys: GL126, name the gl124 files the GL126 files
+Subject: [PATCH 07/13] genesys: GL126, name the gl124 files the GL126 files
  derive from
 
 gl126.cpp, gl126.h and gl126_registers.h started as copies of the gl124
