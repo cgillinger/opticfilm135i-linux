@@ -40,7 +40,9 @@ any other flag that bypasses this.
 ## What "fail closed" means
 
 When the start state is not accepted, or a read fails, or a write fails
-mid-operation, or the operation is interrupted (Ctrl-C):
+mid-operation, or the operation is interrupted (Ctrl-C; the one
+exception is a stop while image lines are arriving, under "Recovery after
+an interrupted scan"):
 
 - **zero USB writes after the failed check** — no `initialize()`, no
   execute pulse — **and zero state-changing standard requests**: no
@@ -428,6 +430,45 @@ otherwise. The only recovery is:
 
 Never start a new session on top of an interrupted one. Restarting the
 program is not recovery.
+
+### The one exception: Ctrl-C while image lines are arriving
+
+**Status: verified offline; not run on hardware.** The behaviour of a
+signal arriving during a blocking USB transfer has not been exercised on
+hardware.
+
+In the `of135i` command line tool, Ctrl-C during the image data of a scan
+pass (per frame or whole strip) does not fail the session. The driver
+reads the current chunk to its end, sends the ordinary PARK, delivers no
+data and exits with code 130. The session stays usable and no power cycle
+is needed; the magazine stays loaded and nothing is ejected. That the
+vendor's software stops a pass by sending the ordinary park writes was
+pointed out by the protocol notes of
+[sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135)
+(MIT) and checked against this project's own captures; facts only were
+taken, no code.
+
+It applies only when all of these hold:
+
+- at least one image chunk has been read, and every chunk so far was read
+  in full;
+- the park mode is `semantic` (the default), in a plain or dual-light
+  pass;
+- the stop is taken at a chunk boundary, once at least 726 lines have been
+  read (an earlier Ctrl-C is held until then).
+
+A Ctrl-C during the last chunk (or after a short bulk read) cannot shorten
+the pass: it runs to its normal end, parks, and the frame is discarded.
+Once one Ctrl-C has been taken, further ones are ignored until the park
+has ended. A failure of any kind after it (USB error, timeout, a park that
+does not complete) fails the session as usual: no retry, power cycle.
+
+Everything outside this is unchanged and still needs a power cycle:
+Ctrl-C during initialize, calibration, positioning, the start of the scan
+pass, load, eject, or the park of a completed pass; SIGTERM or SIGKILL; a
+library caller that has not installed the handler; the SANE backend. If
+the holder grinds or scrapes, switch the scanner off; do not press Ctrl-C
+and wait.
 
 ## Verification status
 

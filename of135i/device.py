@@ -838,10 +838,11 @@ class Scanner:
 
         ``stop_desc`` / ``stop_check`` (operator stop, scan phases only):
         before each image descriptor (``stop_desc`` is its data) after the
-        first, ``stop_check(k)`` is asked with the number k of chunks
-        read; True ends the phase there, with that descriptor and
-        everything after it unsent. It is never asked again once a bulk
-        read in a chunk came back short.
+        first, ``stop_check(k)`` is asked with the number k of
+        descriptors' worth of data read so far; True ends the phase there,
+        with that descriptor and everything after it unsent. The stop
+        envelope requires every chunk so far to have been read in full, so
+        it is not asked again once a bulk read in a chunk came back short.
 
         Refuses to run outside a hardware operation (see _operation):
         this is the only way op streams reach the wire, and every
@@ -1211,14 +1212,18 @@ class Scanner:
 
     def _stop_gate(self, lines_per_chunk: int, n_chunks: int,
                    light_mode: str) -> Callable[[int], bool]:
-        """The ``stop_check`` of one scan pass (see _exec_ops). After the
-        first complete chunk it opens the session's stop scope (semantic
+        """The ``stop_check`` of one scan pass (see _exec_ops). It acts
+        only while k < n_chunks: after the last chunk the pass's own tail
+        always runs (dual 3600's tail issues a descriptor with the same
+        data as an image read). After the first complete chunk it opens the session's stop scope (semantic
         park and a light mode in _STOP_LIGHT_MODES only); it answers True
         once a stop is requested and _STOP_MIN_WIRE_LINES wire lines have
         been read. Verified offline; not run on hardware."""
         self._stop_pass = (lines_per_chunk, n_chunks)
 
         def check(k: int) -> bool:
+            if k >= n_chunks:
+                return False
             session = self.session
             if k == 1 and self.park_mode == "semantic" and light_mode in _STOP_LIGHT_MODES:
                 session.open_stop_scope()
@@ -1296,11 +1301,10 @@ class Scanner:
         checked against this project's own captures of the vendor's
         software; facts only were taken, no code. The tables keep the
         two ops, as capture data."""
-        # Only the park that follows an honoured operator stop keeps the
-        # stop scope open (a further Ctrl-C must not break it). After a
-        # complete pass Ctrl-C interrupts the park, as it always has.
-        if self._stop_record is None:
-            self.session.close_stop_scope()
+        # Once a stop request has been accepted, further Ctrl-C is ignored
+        # until this park has ended. Without one, Ctrl-C interrupts the
+        # park, as it always has.
+        self.session.seal_stop_scope()
         if self.park_mode == "verbatim":
             self._run_phase(replace(t.PARK, ops=[
                 op for op in t.PARK.ops

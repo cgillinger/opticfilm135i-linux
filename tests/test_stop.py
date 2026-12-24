@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_safety import FakeUsbDevice, fast_time, make_scanner, patched, _cal_buffers
 from test_safety import _usb_error, _usb_timeout
 
-from of135i import cli, device, digitize, safety, tables, tables_ir
+from of135i import cli, device, digitize, holder, image, safety, tables, tables_ir
 from of135i.device import Scanner, dual_tables
 from of135i.safety import SessionState
 
@@ -137,6 +137,22 @@ def assert_failed_no_park(rig, exc, kind):
     assert rig.scanner.session.stop is None
 
 
+def _short_reads(rig):
+    """Returns a hook action that makes the next bulk read 512 bytes short."""
+    real = rig.fake.read
+    pending = []
+
+    def read(endpoint, size, timeout=None):
+        data = real(endpoint, size, timeout)
+        if pending:
+            pending.clear()
+            return data[:-512]
+        return data
+
+    rig.fake.read = read
+    return lambda: pending.append(1)
+
+
 # ------------------------------------------------------------- the envelope
 
 
@@ -192,11 +208,9 @@ def test_threshold_chunk_for_each_of_the_six_tables():
         t = dual_tables(dpi)
         cases.append((t, t.LINES_PER_CHUNK, "dual", want))
     assert cases[1][0] is tables_ir
+    failed = []
     for t, lpc, mode, want in cases:
         n = want + 3
-        ops = t.scan_phase(n).ops
-        assert sum(1 for o in ops if o.kind == "cw" and o.wv == 0x0082
-                   and o.data == t.IMAGE_DESC_DATA) == n, (lpc, mode)
         rig = Rig(t)
         rig.at[2] = sigint
         s = rig.scanner
@@ -208,8 +222,9 @@ def test_threshold_chunk_for_each_of_the_six_tables():
                                     stop_check=s._stop_gate(lpc, n, mode))
 
         buffers, exc = run(rig, go)
-        assert exc is None, (t, exc)
-        assert len(buffers) == want and rig.descs == want, (lpc, len(buffers), want)
+        if exc is not None or len(buffers) != want or rig.descs != want:
+            failed.append((t.__name__, exc, rig.descs, want))
+    assert not failed, failed
     print("test_threshold_chunk_for_each_of_the_six_tables OK")
 
 
@@ -343,6 +358,103 @@ def test_second_request_during_the_early_park_is_ignored():
     print("test_second_request_during_the_early_park_is_ignored OK")
 
 
+def test_dual_3600_last_chunk_request_keeps_the_tail_per_frame_and_sweep():
+    """tables_ir's tail issues a descriptor with the image descriptor's
+    data: a request in the last chunk must not stop the pass there."""
+    n = 50
+    lines = n * tables_ir.LINES_PER_CHUNK
+    geom = Scanner._sweep_geometry(tables_ir, 1, 1, holder.OVERSCAN_MM, 0.0)[0]
+
+    def per_frame(rig):
+        return rig.scanner.scan(frame=1, ir=True, dpi=3600, lines=lines)
+
+    def sweep(rig):
+        return rig.scanner.sweep(1, 1, dpi=3600, sink=lambda b: None)
+
+    for operation, chunks, call in (("scan", n, per_frame), ("sweep", geom.chunks, sweep)):
+        wires = []
+        for request in (False, True):
+            rig = Rig(tables_ir)
+            if request:
+                rig.at[chunks] = sigint
+
+            def go(rig=rig):
+                rig.scanner.initialize(ir=True, dpi=3600)
+                return call(rig)
+
+            _, exc = run(rig, go)
+            wires.append(rig.fake.wire_log)
+            if request:
+                assert isinstance(exc, safety.PassStoppedError), (operation, exc)
+                assert exc.operation == operation and exc.complete, (operation, exc)
+                assert exc.chunks_read == exc.chunks_total == chunks
+                assert rig.scanner.session.state is SessionState.ARMED
+            else:
+                assert exc is None, (operation, exc)
+        assert wires[0] == wires[1], operation      # tail and ordinary PARK
+        assert sum(1 for ev in wires[1] if is_desc(ev, tables_ir)) == chunks + 1
+    print("test_dual_3600_last_chunk_request_keeps_the_tail_per_frame_and_sweep OK")
+
+
+def test_an_accepted_request_makes_later_ones_ignored_until_park_ends():
+    """Held below the threshold, too late in the last chunk, and after a
+    short read: the pass ends normally or at the threshold, and further
+    Ctrl-C (in the pass and throughout PARK) changes nothing."""
+    for name, first_at, second_at, short_at, complete in (
+            ("held below threshold", 2, 5, None, False),
+            ("last chunk", N, None, None, True),
+            ("short read", 3, 7, 5, True)):
+        hits = []
+
+        def hook(rig, ev, hits=hits):
+            if ev["kind"] == "ctrl_out" and rig.scanner.session.phase == "park":
+                hits.append(1)
+                sigint()
+
+        rig = Rig(hook=hook)
+        arm = _short_reads(rig)
+
+        def first(rig=rig, second_at=second_at, short_at=short_at, arm=arm):
+            sigint()
+            sigint()
+            if short_at:
+                rig.at[short_at] = arm
+            if second_at:
+                rig.at[second_at + 1] = sigint
+
+        rig.at[first_at] = first
+        _, exc = run(rig, rig.scan)
+        assert isinstance(exc, safety.PassStoppedError), (name, repr(exc))
+        assert exc.complete is complete and len(hits) > 5, (name, exc.complete, len(hits))
+        assert rig.scanner.session.state is SessionState.ARMED, name
+        assert park_writes(rig.fake) == 1, name            # this table has no 0x8d in its tail
+        assert not rig.scanner.session.stop_scope, name
+    print("test_an_accepted_request_makes_later_ones_ignored_until_park_ends OK")
+
+
+def test_load_and_eject_are_interrupted_as_before():
+    def when(operation):
+        def hook(rig, ev):
+            if ev["kind"] == "ctrl_out" and rig.scanner.session.operations[-1:] == [operation]:
+                assert rig.scanner.session.request_stop() is False
+                sigint()
+        return hook
+
+    def load(rig):
+        rig.scanner.initialize(prep=False)
+        rig.scanner.load_magazine()
+
+    def eject(rig):
+        rig.scanner.eject()
+
+    for operation, call in (("load_magazine", load), ("eject", eject)):
+        rig = Rig(hook=when(operation))
+        _, exc = run(rig, lambda: call(rig))
+        assert_failed_no_park(rig, exc, KeyboardInterrupt)
+        assert rig.scanner.session.failure["operation"] == operation
+    print("test_load_and_eject_are_interrupted_as_before OK")
+
+
 # ----------------------------------------------------- errors after a request
 
 
@@ -369,26 +481,9 @@ def test_usb_error_or_timeout_after_a_request_sends_no_park():
 def test_short_read_never_leads_to_an_early_park():
     """A short bulk read raises nothing in this driver: the chunk is not
     complete, so the stop is not taken and the pass runs as it would have."""
-    def short_in(rig):
-        real = rig.fake.read
-
-        def read(endpoint, size, timeout=None):
-            data = real(endpoint, size, timeout)
-            if rig.short:
-                rig.short = False
-                return data[:-512]
-            return data
-
-        rig.short = False
-        rig.fake.read = read
-
-        def arm():
-            rig.short = True
-        return arm
-
     # short read after the request, before the threshold
     rig = Rig()
-    arm = short_in(rig)
+    arm = _short_reads(rig)
 
     def first():
         sigint()
@@ -401,7 +496,7 @@ def test_short_read_never_leads_to_an_early_park():
 
     # short read before any request: the request is held, not honoured
     rig = Rig()
-    rig.at[5] = short_in(rig)
+    rig.at[5] = _short_reads(rig)
     rig.at[10] = sigint
     _, exc = run(rig, rig.scan)
     assert isinstance(exc, safety.PassStoppedError) and exc.complete, repr(exc)
@@ -409,7 +504,7 @@ def test_short_read_never_leads_to_an_early_park():
 
     # short first chunk: the scope never opens
     rig = Rig()
-    rig.at[1] = short_in(rig)
+    rig.at[1] = _short_reads(rig)
     rig.at[10] = sigint
     _, exc = run(rig, rig.scan)
     assert_failed_no_park(rig, exc, KeyboardInterrupt)
@@ -531,10 +626,28 @@ def test_cli_scan_exits_130_with_the_stopped_text():
         assert rc == 130, (rc, e)
         assert "stopped by the operator: frame 1, chunk 10 of " in e, e
         assert "No power cycle needed" in e and "Nothing was written for this frame" in e, e
+        assert "already finished" not in e, e
         assert "Power the scanner OFF" not in e and "interrupted." not in e, e
         assert not list(Path(d).iterdir()), list(Path(d).iterdir())
         assert rig.scanner.session.state is SessionState.ARMED
     print("test_cli_scan_exits_130_with_the_stopped_text OK")
+
+
+def test_cli_says_the_pass_had_finished():
+    with tempfile.TemporaryDirectory() as d:
+        args = parse(["scan", "--frames", "1", "--dpi", str(DPI), "--cal-wait-scanstop", "off",
+                      "-o", str(Path(d) / "x.tiff")])
+        t = dual_tables(DPI)
+        geom = holder.dual_overscan_geometry(
+            1, dpi=DPI, lines_per_chunk=t.LINES_PER_CHUNK,
+            colour_crop_lines=image.align_shift(DPI), default_wire_lines=t.DEFAULT_LINES)[0]
+        with cli_rig(geom.chunks) as (rig, err):
+            rc = cli._cmd_scan(args)
+        e = err.getvalue()
+        assert rc == 130, (rc, e)
+        assert "the pass had already finished; nothing was written for this frame" in e, e
+        assert not list(Path(d).iterdir())
+    print("test_cli_says_the_pass_had_finished OK")
 
 
 def test_cli_digitize_records_interrupted():
@@ -549,7 +662,7 @@ def test_cli_digitize_records_interrupted():
             rec = digitize.read_manifest(d)[-1]
             assert (rec["status"], rec["stage"], rec["holder_returned"]) == (
                 "interrupted", "scan", True), rec
-            assert "per_frame" in rec and rec["finished_utc"], rec
+            assert rec["per_frame"] == [] and rec["finished_utc"], rec
             assert "No power cycle needed" in e and "Power-cycle" not in e, e
             assert "FAILED" not in e, e
             raw = digitize.roll_dir(d, "", 1) / digitize.SWEEP_RAW_NAME
@@ -558,8 +671,59 @@ def test_cli_digitize_records_interrupted():
                 assert "PARTIAL" in e and "--from-sweep cannot use it" in e, e
                 assert not (raw.parent / digitize.SWEEP_JSON_NAME).exists()
             else:
-                assert rec["per_frame"][-1]["main"] is None
+                assert rec["interrupted_frame"] == 1, rec
+                assert not digitize.roll_dir_has_output(d, "", 1)    # re-run allowed
     print("test_cli_digitize_records_interrupted OK")
+
+
+def _frame1_chunks() -> int:
+    return holder.dual_overscan_geometry(
+        1, dpi=DPI, lines_per_chunk=LPC, colour_crop_lines=image.align_shift(DPI),
+        default_wire_lines=T600.DEFAULT_LINES)[0].chunks
+
+
+def test_stopped_frame_is_like_a_frame_never_scanned():
+    """135: frame 2 of the run is stopped. Its earlier frame stands, the
+    album reserves nothing for it."""
+    with tempfile.TemporaryDirectory() as d:
+        args = parse(["digitize", "--out", d, "--dpi", str(DPI), "--assume-loaded",
+                      "--album", "film-a", "--cal-wait-scanstop", "off"])
+        with cli_rig(_frame1_chunks() + 10) as (rig, err):
+            rc = cli._cmd_digitize(args)
+        assert rc == 130, (rc, err.getvalue())
+        rec = digitize.read_manifest(d)[-1]
+        assert rec["status"] == "interrupted" and rec["interrupted_frame"] == 2, rec
+        assert [e["frame"] for e in rec["per_frame"]] == [1], rec
+        plan = digitize.album_plan(d, "film-a")
+        assert [i["frame"] for i in plan] in ([1], []), plan
+        assert not any(i["frame"] == 2 for i in plan)
+    print("test_stopped_frame_is_like_a_frame_never_scanned OK")
+
+
+def test_stopped_110_pass_numbering_and_finalize():
+    """110: stopped before anything was stored, the pass number is not used
+    up; stopped later, the earlier apertures are finalised as usual."""
+    for at, stored in ((10, []), (_frame1_chunks() + 10, [1])):
+        finalized = []
+        real = cli._film110_finalize
+
+        def spy(*a, **k):
+            finalized.append(1)
+            return real(*a, **k)
+
+        with tempfile.TemporaryDirectory() as d:
+            args = parse(["digitize", "--film", "110", "--roll", "1", "--out", d,
+                          "--dpi", str(DPI), "--assume-loaded",
+                          "--cal-wait-scanstop", "off"])
+            with patched(cli, "_film110_finalize", spy), cli_rig(at) as (rig, err):
+                rc = cli._cmd_digitize(args)
+            assert rc == 130, (rc, err.getvalue())
+            rec = digitize.read_manifest(d)[-1]
+            assert rec["status"] == "interrupted", rec
+            assert [e["frame"] for e in rec["per_frame"]] == stored, rec
+            assert bool(finalized) == bool(stored), (at, finalized)
+            assert digitize.film110_next_pass(d, "", 1) == (2 if stored else 1)
+    print("test_stopped_110_pass_numbering_and_finalize OK")
 
 
 def test_handler_is_restored_and_only_installed_where_it_should_be():

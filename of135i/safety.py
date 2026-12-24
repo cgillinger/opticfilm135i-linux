@@ -499,6 +499,15 @@ class HardwareSession:
     def close_stop_scope(self) -> None:
         self.stop_scope = False
 
+    def seal_stop_scope(self) -> None:
+        """At PARK: take no first request any more; if one was already
+        accepted the scope stays open, so that repeats are ignored. Closed
+        before the flag is read, so a signal in between is either refused
+        or seen."""
+        self.stop_scope = False
+        if self.stop_requested:
+            self.stop_scope = True
+
     def request_stop(self) -> bool:
         """Ask the running pass to stop at its next chunk boundary. Called
         from a signal handler, so it takes no lock and only sets a flag.

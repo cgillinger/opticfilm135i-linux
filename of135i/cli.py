@@ -313,12 +313,15 @@ def _sigint_requests_stop(current: Callable[[], Scanner | None]):
 
 
 def _stopped_message(e: safety.PassStoppedError) -> str:
-    what = "sweep" if e.operation == "sweep" else f"frame {e.frame}"
-    lost = ("No frame was written from this pass" if e.operation == "sweep"
-            else "Nothing was written for this frame")
-    return (f"stopped by the operator: {what}, chunk {e.chunks_read} of {e.chunks_total}; "
-            f"the holder was returned and the scanner is idle. No power cycle needed. "
-            f"{lost}; the magazine is still loaded.")
+    sweep = e.operation == "sweep"
+    what = "sweep" if sweep else f"frame {e.frame}"
+    lost = "no frame was written from this pass" if sweep else "nothing was written for this frame"
+    head = f"stopped by the operator: {what}, chunk {e.chunks_read} of {e.chunks_total}; "
+    if e.complete:
+        return (f"{head}the pass had already finished; {lost}. The holder was returned and "
+                f"the scanner is idle. No power cycle needed; the magazine is still loaded.")
+    return (f"{head}the holder was returned and the scanner is idle. No power cycle needed. "
+            f"{lost[0].upper()}{lost[1:]}; the magazine is still loaded.")
 
 
 def _run_writing_session(body: Callable[[Scanner], int],
@@ -3009,7 +3012,7 @@ def _sweep_stopped_note(raw_path: Path, complete: bool) -> None:
         return
     what = "from a stopped sweep" if complete else "PARTIAL, from a stopped sweep"
     print(f"sweep.raw kept ({gb:.1f} GB), {what}: {raw_path} — --from-sweep cannot "
-          f"use it (no sweep.json)", file=sys.stderr)
+          f"use it (no sweep.json); re-running this roll needs --force", file=sys.stderr)
 
 
 def _sweep_resolve(raw_path: Path, meta: dict):
@@ -3510,7 +3513,7 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
     if film110:
         _film110_fill_record(c.record, c.state, c.rdir, c.prior)
 
-    def record_failed(stage: str, status: str = "failed", **extra) -> None:
+    def record_failed(stage: str, **extra) -> None:
         """Record the roll of this run as failed, tolerating a manifest
         write that itself fails -- never let that mask the original error."""
         try:
@@ -3518,7 +3521,7 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
                 _film110_fill_record(c.record, c.state, c.rdir, c.prior)
             if stage == "scan":
                 extra["per_frame"] = c.per_frame
-            c.record.update(status=status, stage=stage,
+            c.record.update(status="failed", stage=stage,
                             finished_utc=datetime.now(timezone.utc).isoformat(),
                             **extra)
             digitize.append_manifest(args.out, c.record)
@@ -3579,10 +3582,24 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
                            "preview": None, "dust_cleaned": None,
                            "stage": "scan"}
             per_frame.append(entry)
-            if dual:
-                raw, width, _meta = scanner.scan(frame=frame, ir=True, dpi=args.dpi)
-            else:
-                raw, width = scanner.scan(frame=frame)
+            try:
+                if dual:
+                    raw, width, _meta = scanner.scan(frame=frame, ir=True, dpi=args.dpi)
+                else:
+                    raw, width = scanner.scan(frame=frame)
+            except safety.PassStoppedError:
+                # For all bookkeeping the stopped frame was never scanned;
+                # the record only says which one it was. A 110 run closes
+                # its earlier apertures as a shorter run would.
+                per_frame.pop()
+                c.record["interrupted_frame"] = frame
+                if film110 and per_frame:
+                    try:
+                        _film110_finalize(args, state, c.roll, emit)
+                    except Exception as me:
+                        log.warning("110: closing the pass after the stop failed (%s); "
+                                    "rebuild with --from-frames", me)
+                raise
             entry["stage"] = "write"
             if film110:
                 def hook(vis, irr, frame=frame, state=state, emit=emit):
@@ -3676,10 +3693,6 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
         raise
     if rc == EXIT_BUSY:
         return _busy_not_started(roll)
-    if stopped:
-        record_failed("scan", status="interrupted", holder_returned=True)
-        print(f"roll {roll} interrupted; recorded.", file=sys.stderr)
-        return rc
     finished = datetime.now(timezone.utc).isoformat()
     ok = (rc == 0 or (rc == 4 and not c.incomplete)
           or (rc == 5 and film110 and (c.state.numbering_basis == "unidentified"
@@ -3687,6 +3700,8 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
     c.record.update(finished_utc=finished, per_frame=c.per_frame,
                     status="ok" if ok else "failed",
                     stage=None if ok else "scan")
+    if stopped:
+        c.record.update(status="interrupted", holder_returned=True)
     if film110:
         _film110_fill_record(c.record, c.state, c.rdir, c.prior)
     # The images are already on disk; a manifest write that fails here must
@@ -3702,8 +3717,9 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
     else:
         _album_sync_after(args, c.roll)
 
-    if (film110 and rc in (0, 5) and not c.state.aborted
-            and c.record.get("status") == "ok" and c.record.get("anchor_shift")):
+    if (film110 and (rc in (0, 5) or stopped) and not c.state.aborted
+            and c.record.get("status") in ("ok", "interrupted")
+            and c.record.get("anchor_shift")):
         # The strip's front end was seen for the first time in this pass, so
         # the numbers of the passes before it were provisional. The scanner
         # is ejected and idle: replay the roll from its stored frames (no
@@ -3722,8 +3738,10 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
                   f"digitize --film 110 --roll {roll} --from-frames' again once "
                   f"the cause is clear; earlier photographs are in "
                   f"superseded-*/.", file=sys.stderr)
-        return rrc
-    if rc == 0:
+        return rc if stopped else rrc
+    if stopped:
+        print(f"roll {roll} interrupted; recorded.", file=sys.stderr)
+    elif rc == 0:
         subs = [pf["frame"] for pf in c.per_frame
                 if pf.get("dark_b_substituted")]
         note = f" (dark_b substituted on frame(s) {subs})" if subs else ""

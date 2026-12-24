@@ -122,7 +122,10 @@ still written: `summary.json` (result `interrupted` or `error`),
 `report.md` and the tarball. After an interrupt the tool sends nothing
 more, not even the final `doctor`, and prints that the scanner must be
 power-cycled before any further command. The exit code is 130 (1 for
-an error).
+an error). (The driver itself may return the holder when Ctrl-C lands
+while a scan is delivering image data, docs/hardware-safety.md; verified
+offline, not run on hardware. The tool does not check for that, and its
+advice stands.)
 
 **Abort rule.** If the holder grinds, scrapes or stops, switch the
 scanner off at its power switch (docs/hardware-safety.md, "Recovery after
