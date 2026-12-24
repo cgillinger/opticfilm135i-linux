@@ -6,8 +6,8 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
-- **Parking no longer writes the vendor's scan counter (offline; not run
-  on hardware).** Every released version, and the SANE backend up to
+- **Parking no longer writes the vendor's scan counter (written offline,
+  run on hardware since in Test 128).** Every released version, and the SANE backend up to
   submission revision v11, sent two control writes (wValue 0x8b) at the
   end of every scan pass with fixed payloads copied from a capture. They
   are the vendor's scan counter in the scanner's serial flash, so each
@@ -18,7 +18,26 @@ one exists; "offline" means implemented and tested without the scanner.
   notes of
   [sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135)
   (MIT) and then checked against this project's own captures of the
-  vendor's software. Facts only were taken; no code.
+  vendor's software. Facts only were taken; no code. Test 128, owner's
+  unit: every park completed and the next step worked, through `scanimage`
+  (load, plain 3600 dpi, 600 dpi, eject) and through the Python driver's
+  `semantic` mode (load, plain 3600 dpi, 3600 dpi with infrared, eject).
+  Not run: the `verbatim` park mode and other resolutions.
+- **Docs: register meanings, the park's `0x8b` writes, the number of
+  units, and a correction to Test 112.** Regs 0xe0-0xf7 are line-buffer
+  address ranges (not exposure times), 0x29:0x2a is a maximum width (not
+  lamp PWM), and several reg 0x101 bits are renamed, among them bit 0
+  (motor moving, not data ready); pointed out by the protocol notes of
+  sasha-nordiclab/optiscan135 and checked against this project's own
+  captures. The statements about how many units have run the driver agree
+  again. Test 112's edge data do not rule out the fixed-start reading
+  (test log). No code change.
+- **SANE submission revision v12 exported, NOT pushed.** v11 plus one
+  commit, the park without the scan counter writes; v11's eleven commits
+  keep their ids and nothing is rebased, so v12 is a fast-forward of v10
+  (on the merge request). `sane/wp3-package/` is re-exported as twelve
+  patches and a new bundle. Run on hardware in Test 128 (3600 and
+  600 dpi); v12 includes v11's commit, run in Test 127.
 - **`watch` no longer ejects from a button register laid out differently
   (offline; not run on hardware).** The reg 0x31 codes were measured on
   one unit. On a unit idling at 0xf7, `watch` and `buttons` reported a

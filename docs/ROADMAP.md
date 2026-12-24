@@ -88,9 +88,8 @@ does not authorize contacting recipients or sending material.
 **Deferred to a later version (explicitly out of scope for A):**
 - Speed tuning of the replayed command stream.
 - Cross-unit support (the developer has one physical unit — a documented
-  limitation, compensated by run-time calibration; since 2026-10
-  two other users' units have run the driver, see **A — Accepted
-  limitations**).
+  limitation, compensated by run-time calibration; which other units have
+  run the driver is under **A — Accepted limitations**).
 - Hardware-button daemon / auto-load on insert.
 - Any GUI or SANE frontend integration (that is B1+).
 
@@ -141,8 +140,12 @@ complete.**
 
 Each is outside the promised function or has a verified safe handling:
 - **Cross-unit:** the maintainer has one unit; behaviour is compensated by
-  run-time calibration and honestly labelled. Since 2026-10 two other
-  135i units have reported (issue #35): both scan, both failed calibration
+  run-time calibration and honestly labelled. Three 135i units have run
+  this driver: the maintainer's and two users' (README, "How many units
+  have run it", says what each has run). Recordings of three further
+  units, published by another project, have informed it; they have not run
+  it. The two users' units reported from 2026-10
+  (issue #35): both scan, both failed calibration
   intermittently on a step this unit never fails; the contributed fix
   (`--cal-wait-scanstop`, now the default) removed the failure on both
   (docs/cal-scanstop-gate.md), and the SANE backend's v9 has run its whole
@@ -388,9 +391,10 @@ and NOT pushed**: v9 plus the contributor's two patches (logging,
 load-guidance text), as accepted, and the slide holder as one commit; the
 export is in `sane/wp3-package/` (README) and limitation 9 is rewritten in
 `docs/sane-wp3-submission.md`. Pushing it to the merge request is the
-owner's decision. **Pushed 2026-12-08.** Revision v11 (v10 plus the
-7200 dpi pixel-row commit, run on hardware in Test 127) is prepared and
-exported to `sane/wp3-package/`, NOT pushed.
+owner's decision. **Pushed 2026-12-08.** Revision v12 (v10 plus the
+7200 dpi pixel-row commit, run on hardware in Test 127, and the commit
+that stops the park writing the scan counter, run on hardware in Test 128)
+is prepared and exported to `sane/wp3-package/`, NOT pushed.
 
 ---
 
@@ -442,7 +446,7 @@ exported to `sane/wp3-package/`, NOT pushed.
   mounts. In the SANE backend the slide ledger is in (PR #86,
   2026-11-09) and the `holder` option with the slide travel bound is
   written, offline-verified and run on the owner's unit (2026-11-09,
-  Test 125; the second unit pending, see
+  Test 125, and on the second unit, external report of 2026-11-15; see
   "C2 in the SANE backend" in the C section). History: the strip holder's six
   apertures are measured and the driver reaches and scans all six
   positions on hardware — transport, scan and PARK verified across
