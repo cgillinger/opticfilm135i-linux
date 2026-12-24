@@ -5,8 +5,9 @@ Status: run three times on the developer unit (docs/test-log.md). Test
 that the tool missed the sidecars and packed the images, the second was
 made with the fixed tool and produced a complete report and an archive
 without images. Test 116, once with the present default `on,on,on,on`
-(gated scans only, section 3) and the after-the-run text. The tool has
-not been run on a second unit. The stop-on-failure, exit-4 and interrupt
+(gated scans only, section 3) and the after-the-run text. Run on a second unit
+as well, gated only, 4 of 4 completed (test-log, external report of
+2026-11-06). The stop-on-failure, exit-4 and interrupt
 paths and the NOTE for a sequence with `off` have only been run offline
 (`tests/test_cross_unit_check.py`).
 
