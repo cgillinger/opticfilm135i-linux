@@ -9380,3 +9380,76 @@ old file was most likely written by a different build.
 Verdict: the backend's slide path (issue #70, v10 item 4) has run on
 both units at 600 dpi, openings 1 and 4. Not run: openings 2–3, the
 other dual profiles.
+
+## 2026-12-24 — Test 127: the SANE backend at 7200 dpi with the pixel-row correction (v11) on hardware (owner's unit) — `scanimage`, load, frame 1 at 7200 dpi Color, eject: 10512 x 10660 px, 1 351 254 528 raw bytes, no poll timeouts, even and odd columns in register (lag 0 in R, G and B); first attempt killed by the kernel while reading a calibration cache file from another build, before any device I/O
+
+Owner's unit, a 135 colour negative strip in the strip holder. Backend:
+sane-backends worktree `wp3-gl126-submission-v11` (`06c90d3ac`, v10 plus
+"genesys: GL126, bring the two pixel rows together at 7200 dpi"), NOT
+installed: run through `LD_LIBRARY_PATH` pointing at its
+`backend/.libs`, with `SANE_DEBUG_GENESYS=4`. `SANE_DEBUG_DLL=3` and
+`LD_DEBUG=libs` confirmed before the run that `scanimage` loads that
+`libsane-genesys.so.1` and not the installed one. The device was named
+with `-d genesys:libusb:001:007` (a webcam is listed first on this
+host). Scanner cold (`reg 0x01 = 0x00`), magazine loose in the well.
+
+**First attempt, a false start.** `scanimage --frame 1 --resolution 7200
+--mode Color --format tiff` logged nothing after `sane_start_impl:
+Calibration filename set to` and was killed by the kernel's OOM killer
+104 s later with 58 GB resident. No scan I/O had happened: the driver's
+`status` read `reg 0x01 = 0x22` afterwards and the magazine was still
+loaded. Cause: `~/.sane/plustek-opticfilm-135i.cal`, written on
+2026-11-09 (Test 125) by the installed build, which sits on
+sane-backends `1d47d7c`. Upstream serialized one more field in the
+cache's `SetupParams` (`exposure_lperiod`, added in `879693668`) between
+January and October 2026 and reverted it in `675c285e0` without a change
+of `CALIBRATION_VERSION` (32 in both). `1d47d7c` is inside that window,
+v10 and v11 are after it, so they read the old file one field out of
+step. No tagged upstream release contains the field. Reproduced without
+hardware: the test-mode probe at 7200 dpi with a copy of the file and a
+6 GB address-space limit logs `could not allocate memory:
+std::bad_alloc` from `read_calibration`, caught in `sane_start`; without
+a limit the allocation is what the kernel killed. The same class of
+event as the caught `Incorrect std::array size to deserialize` in the
+external report of 2026-11-15, with a worse outcome. Not specific to
+v11 or to 7200 dpi: any build after the revert reading a file from a
+build inside the window. The file was moved aside (kept with the test
+data), and the file v11 wrote after the run was moved aside too, since
+the installed build would read that one out of step in turn.
+
+**The run.**
+
+| step | command | result |
+|---|---|---|
+| load | `scanimage -n --load-film` | cold start, jog, `unknown -> released`; magazine out and in, edge seen after ~4.1 s, `released -> loaded` (`reg 0x101 = 0xdc`) |
+| frame 1 | `scanimage --frame 1 --resolution 7200 --mode Color --format tiff` | calibration 7.7 s (offset codes 0x010a/0x0109/0x010a, gain codes R 0x2b G 0x20 B 0x26 after 1 measurement); `10512 x 10660 px delivered from 21424 raw lines (the visible lines)`; `positioning to frame 1 (FEEDL 6539)`, budget 4842 ms, POSITION done in 1432 ms; scan pass 158.9 s, 1 351 254 528 raw bytes read; parked 3.8 s after the pass |
+| eject | `scanimage -n --eject-film` | eject poll 940 ms, `ejected` |
+
+FEEDL 6539 is the `dpi7200` frame 1 ledger entry; the line register
+21424 and the byte count are the ledger's. The frontend received
+10660 lines, 4 fewer than v10's 10664, the lines the correction
+consumes. No poll timeouts, no exceptions other than the known harmless
+"Cannot open calibration for writing" at `sane_close` after load and
+eject; the read-backs that differ from the capture are logged as
+before. No abnormal sound reported. The estimate for the pass was
+"a little over 4 min" (from the Python driver's run of 2026-09-10); from
+the start of calibration to parked it took 2 min 53 s.
+
+**The pixel rows.** Measured on the delivered TIFF: for 36 tiles of
+about 1040 x 1026 px per channel, the mean absolute difference between
+the even columns and the mean of their odd neighbours, with the odd
+columns displaced by -8..+8 lines. The minimum is at 0 lines in R, G
+and B (442.7 / 312.1 / 343.5 counts at 0 against 779 / 528 / 486 at
++4 and the same within 3 counts at -4). Looked at on screen at 500 %:
+the picture's edge against the holder and edges inside the picture are
+smooth; the same crop with the odd columns put back 4 lines off shows
+the comb. That comparison half is a simulation from this scan's data,
+not a v10 scan. The whole frame lies inside the delivered window.
+
+Verdict: v11's pixel-row correction is HARDWARE-VERIFIED on one unit:
+7200 dpi, strip holder, frame 1, the visible lines (`Transparency
+Adapter`). The owner looked at the comparison crops (the
+picture's edge and a dust speck, shown as positives at 500 %) and saw
+the comb in the simulated half and smooth edges in the delivered one.
+Not run: the infrared source at 7200 dpi through the same step,
+frames 2-6, the slide holder at 7200 dpi with v11.

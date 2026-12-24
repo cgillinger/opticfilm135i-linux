@@ -19,8 +19,10 @@ with one commit on top, "genesys: GL126, bring the two pixel rows
 together at 7200 dpi": edges at 7200 dpi had a comb because the sensor's
 two pixel rows, 4 lines apart, were delivered as read
 (`docs/protocol-notes.md`, "Pixel-row stagger at 7200 dpi"). Whether and
-when it is pushed is the owner's decision. Not run on hardware, and the
-package in `sane/wp3-package/` still holds v10.
+when it is pushed is the owner's decision. Run on hardware on 2026-12-24
+(Test 127: frame 1 at 7200 dpi, the visible lines, even and odd columns
+in register; the infrared source at 7200 dpi not run). The package in
+`sane/wp3-package/` still holds v10.
 
 **Revision v10 (prepared offline 2026-12-06) was pushed to the merge
 request on 2026-12-08** at the maintainer's request. It is v9
