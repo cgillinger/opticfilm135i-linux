@@ -1428,10 +1428,9 @@ def test_park_program_matches_park_semantic():
         f"cpp    ({len(cpp_transfers)}): {cpp_transfers}")
     # Sanity: no AckRead-shaped extra reads snuck in on the Python side
     # either (see build_park_program()'s docstring -- write_regs() never
-    # issues one), and the two 0x8b payloads landed with their captured
-    # values.
-    ctrl_8b = [t for t in py_transfers if t[0] == "W" and t[2] == 0x008B]
-    assert len(ctrl_8b) == 2, ctrl_8b
+    # issues one), and neither side sends the capture's two 0x8b writes
+    # (the vendor's scan counter).
+    assert not [t for t in py_transfers + cpp_transfers if t[2:3] == (0x008B,)]
     print(f"test_park_program_matches_park_semantic OK ({len(py_transfers)} transfers)")
 
 
@@ -1974,7 +1973,7 @@ def test_dual_park_programs_match_park_semantic():
     """Each dual profile's "park" program against the driver's
     park_semantic(t=<that profile's module>, ir=True) over the scripted
     park fake, as test_park_program_matches_park_semantic does for
-    plain3600: the profile's own two 0x8b payloads, the same RMW values."""
+    plain3600: the same RMW values, and no 0x8b write on either side."""
     probe = _build_probe()
     if probe is None:
         print("test_dual_park_programs_match_park_semantic SKIPPED (no g++)")
@@ -2006,6 +2005,7 @@ def test_dual_park_programs_match_park_semantic():
             f"{profile_name}/park: python and C++ transfer logs differ\n"
             f"python ({len(py_transfers)}): {py_transfers}\n"
             f"cpp    ({len(cpp_transfers)}): {cpp_transfers}")
+        assert not [x for x in cpp_transfers if x[2:3] == (0x008B,)], profile_name
         counts.append(f"{profile_name}={len(py_transfers)}")
     print(f"test_dual_park_programs_match_park_semantic OK ({', '.join(counts)})")
 

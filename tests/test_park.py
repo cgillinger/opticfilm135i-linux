@@ -9,10 +9,12 @@ Covers:
   - A/B equivalence: park_semantic()'s ordered register-write pairs
     match tables.PARK's/tables_ir.PARK's own captured pairs, truncated
     after the first idle-loop round (computed from the data, not a
-    hardcoded op index -- see _captured_pairs_truncated()); the two
-    0x8b control writes and the 0x8d write land with the captured
-    bm/br/wValue/wIndex/data, in the right order relative to the
-    register writes.
+    hardcoded op index -- see _captured_pairs_truncated()); the 0x8d
+    write comes first with the captured bm/br/wValue/wIndex/data, and
+    the capture's two 0x8b control writes (the vendor's scan counter)
+    are not sent.
+  - Verbatim PARK sends the captured op stream with exactly those two
+    writes left out, reads included, for all six tables.
   - Real read-modify-write: the writes to regs 0x15/0x32/0x35 are
     derived from the FAKE's *live* scripted read value, not the
     captured constant.
@@ -230,25 +232,13 @@ def _check_ab_equivalence(ops, ir: bool) -> None:
     )
 
     ctrl = io.ctrl_events()
-    assert len(ctrl) == 3, f"expected 3 control writes (0x8d, 0x8b x2), got {len(ctrl)}: {ctrl}"
-    assert ctrl[0] == ("ctrl", 0x40, 0x0C, 0x8D, 0, b"\x00"), ctrl[0]
-    assert ctrl[1] == ("ctrl", 0x40, 0x04, 0x8B, 0x0B, bytes.fromhex("0c000100")), ctrl[1]
-    want_wf = bytes.fromhex("c0ff" if ir else "e0ff")
-    assert ctrl[2] == ("ctrl", 0x40, 0x04, 0x8B, 0x0F, want_wf), ctrl[2]
-
-    # Order relative to the register writes: the 0x8d write is the very
-    # first event; the two 0x8b writes land after the last (0x03,0x00)
-    # teardown write and before the (0x32, ...) pre-wait RMW.
+    # The 0x8d write is the only control write besides the register
+    # writes, and the very first op: no 0x8b write is sent.
+    assert ctrl == [("ctrl", 0x40, 0x0C, 0x8D, 0, b"\x00")], ctrl
+    assert io.events[0] == ctrl[0], io.events[0]
+    # The (0x32, ...) pre-wait RMW follows the last teardown write directly.
     idx_0300 = io.events.index(("reg", 0x03, 0x00))
-    idx_3281 = io.events.index(("reg", 0x32, 0x81))
-    idx_8d = io.events.index(("ctrl", 0x40, 0x0C, 0x8D, 0, b"\x00"))
-    idx_8b1 = io.events.index(("ctrl", 0x40, 0x04, 0x8B, 0x0B, bytes.fromhex("0c000100")))
-    idx_8b2 = io.events.index(("ctrl", 0x40, 0x04, 0x8B, 0x0F, want_wf))
-    assert idx_8d == 0, f"0x8d write must be the very first op, was at {idx_8d}"
-    assert idx_0300 < idx_8b1 < idx_8b2 < idx_3281, (
-        f"0x8b writes out of place: 0x03=00 @{idx_0300}, 0x8b#1 @{idx_8b1}, "
-        f"0x8b#2 @{idx_8b2}, 0x32=81 @{idx_3281}"
-    )
+    assert io.events[idx_0300 + 1] == ("reg", 0x32, 0x81), io.events[idx_0300:idx_0300 + 2]
 
 
 def test_ab_equivalence_plain():
@@ -502,7 +492,7 @@ def test_wait_b_usb_errors_and_ctrl_c_propagate_and_fail_the_session():
 def test_wait_b_for_every_table_and_wait_a_unchanged():
     """The new Wait B completes for all six table variants on the
     observed a1 -> a9 -> e8 sequence (regression: the table-specific
-    0x8b payloads / 0x19 write are untouched), Wait A is still the
+    0x19 write is untouched, no 0x8b write), Wait A is still the
     bounded 0x35 bit-0x40 wait (fails closed on its own), and
     park_mode still defaults to semantic (changed 2026-09-17;
     "verbatim" remains selectable for A/B comparison)."""
@@ -514,7 +504,7 @@ def test_wait_b_for_every_table_and_wait_a_unchanged():
         io, scanner, exc = _run_park([b"\xa1\x55", b"\xa9\x55", b"\xe8\x55"], reg32_seq=(captured_32, 0x95), mod=mod)
         assert exc is None, (mod.__name__, exc)
         ctrl = io.ctrl_events()
-        assert len(ctrl) == 3 and ctrl[1][3] == 0x8B and ctrl[2][3] == 0x8B, (mod.__name__, ctrl)
+        assert [c[3] for c in ctrl] == [0x8D], (mod.__name__, ctrl)
         assert scanner._diag_park_waits["b_last"] == "e855"
     # Wait A unchanged: 0x35 never sets bit 0x40 -> fails before any status read.
     io = _FakeIo(reg15=0x90, reg35=0x00, status_seq=[b"\xe8\x55"])
@@ -554,9 +544,9 @@ def test_park_mode_default_and_dispatch():
 
 def test_ab_equivalence_all_tables():
     """park_semantic(t) must reproduce each table module's own PARK
-    constants: the two 0x8b payloads and the 0x19 write are table-
-    specific (e.g. 600 dpi: 22000100 / f8ff; 7200 dpi writes 0x32
-    back as 0x01 because that capture read 0x01). The fake's 0x32
+    constants: the 0x19 write is table-specific, and 7200 dpi writes
+    0x32 back as 0x01 because that capture read 0x01. The two 0x8b
+    writes every table holds are not sent. The fake's 0x32
     read is scripted from the captured write-back so the RMW result
     matches the capture; 0x15/0x35 are scripted to the shared values."""
     import importlib
@@ -579,12 +569,59 @@ def test_ab_equivalence_all_tables():
             f"{mod.__name__}: pair mismatch\n got: {got}\n want: {expected}"
         )
         assert got[-1][0] == expected[-1][0] == 0x32
-        want_8b = [(op.wi, bytes(op.data)) for op in ops if op.kind == "cw" and op.wv == 0x8B]
-        got_8b = [(e[4], e[5]) for e in io.ctrl_events() if e[3] == 0x8B]
-        assert got_8b == want_8b, f"{mod.__name__}: 0x8b payloads {got_8b} != {want_8b}"
+        assert [e[3] for e in io.ctrl_events()] == [0x8D], (mod.__name__, io.ctrl_events())
         has_19 = any(r == 0x19 for r, _ in flat)
         assert ((0x19, 0x00) in got) == has_19, f"{mod.__name__}: 0x19 presence mismatch"
     print(f"test_ab_equivalence_all_tables OK ({len(mods)} tables)")
+
+
+# ------------------------------------------- test 7: verbatim PARK's stream
+
+
+class _ReplayDev:
+    """Answers every read with the captured reply (served in op order)
+    and records every transfer."""
+
+    def __init__(self, ops):
+        self.transfers: list[tuple] = []
+        self._replies = [op.resp for op in ops if op.kind in ("cr", "poll")]
+
+    def ctrl_transfer(self, bm, br, wv, wi, data, timeout=None):
+        if bm & 0x80:
+            self.transfers.append((bm, br, wv, wi, int(data)))
+            return self._replies.pop(0)
+        self.transfers.append((bm, br, wv, wi, bytes(data)))
+        return len(data)
+
+
+def test_verbatim_park_is_the_capture_without_the_scan_counter():
+    """For all six tables, park_mode "verbatim" sends the captured op
+    stream -- every read and every other write, in order -- with exactly
+    the two scan counter writes (wValue 0x8b, wIndex 0x0b then 0x0f)
+    left out. The tables themselves still hold both."""
+    import importlib
+    mods = [tables, tables_ir] + [
+        importlib.import_module(f"of135i.tables_dpi{d}") for d in (600, 1200, 2400, 7200)
+    ]
+    for mod in mods:
+        ops = mod.PARK.ops
+        assert all(op.kind in ("cw", "cr", "poll") for op in ops), mod.__name__
+        captured = [(op.bm, op.br, op.wv, op.wi,
+                     bytes(op.data) if op.kind == "cw" else op.length) for op in ops]
+        counter = [i for i, t in enumerate(captured) if t[2] == 0x008B]
+        assert [captured[i][:4] for i in counter] == [
+            (0x40, 0x04, 0x008B, 0x000B), (0x40, 0x04, 0x008B, 0x000F)], mod.__name__
+
+        io = _FakeIo()
+        io.dev = dev = _ReplayDev(ops)
+        scanner = Scanner(io)
+        scanner.park_mode = "verbatim"
+        with _Monkeypatch(sleep=_no_sleep), scanner._operation("park"):
+            scanner._park(mod)
+        want = [t for i, t in enumerate(captured) if i not in counter]
+        assert dev.transfers == want, mod.__name__
+        assert not any(t[2] == 0x008B for t in dev.transfers), mod.__name__
+    print(f"test_verbatim_park_is_the_capture_without_the_scan_counter OK ({len(mods)} tables)")
 
 
 def main() -> int:
@@ -601,6 +638,7 @@ def main() -> int:
         test_wait_b_for_every_table_and_wait_a_unchanged,
         test_park_mode_default_and_dispatch,
         test_ab_equivalence_all_tables,
+        test_verbatim_park_is_the_capture_without_the_scan_counter,
     ]
     for t in tests:
         t()

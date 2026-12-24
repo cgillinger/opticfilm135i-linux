@@ -492,6 +492,8 @@ def _expected_stream():
     for phase in PHASE_ORDER:
         inj = injections.get(phase.name, {})
         ops = phase.patched(**inj) if inj else phase.ops
+        if phase.name == "park":   # the scan counter writes are not sent (test_park.py)
+            ops = [op for op in ops if op.wv != 0x008B]
         out += b"".join(op.data for op in ops if op.kind in ("cw", "bo"))
     return bytes(out)
 
@@ -684,8 +686,8 @@ def test_scan_sequence_matches_trace():
     mock = MockUsbIo(_build_cal_buffers())
     scanner = Scanner(mock)
     scanner.cal_wait_scanstop = "off"  # the captures have no gate reads; the default is "enforce" (test_cal_wait_scanstop.py)
-    # Verbatim: _expected_stream() below is PARK's own captured op list,
-    # byte for byte; semantic (default since 2026-09-17) would emit real
+    # Verbatim: _expected_stream() below is PARK's own captured op list
+    # without the two scan counter writes; semantic (default since 2026-09-17) would emit real
     # read-modify-write bytes instead and is covered by test_park.py.
     scanner.park_mode = "verbatim"
     scanner.initialize()          # base table + PREP + AFE_BASE (not under test here)

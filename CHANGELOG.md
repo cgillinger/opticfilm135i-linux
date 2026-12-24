@@ -6,6 +6,19 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
+- **Parking no longer writes the vendor's scan counter (offline; not run
+  on hardware).** Every released version, and the SANE backend up to
+  submission revision v11, sent two control writes (wValue 0x8b) at the
+  end of every scan pass with fixed payloads copied from a capture. They
+  are the vendor's scan counter in the scanner's serial flash, so each
+  park wrote an old count to the user's scanner. Neither `--park` mode
+  sends them any more, and they are gone from the backend's park program
+  in all six profiles; everything else in the park is unchanged.
+  Source: what the writes are was pointed out by the protocol
+  notes of
+  [sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135)
+  (MIT) and then checked against this project's own captures of the
+  vendor's software. Facts only were taken; no code.
 - **`watch` no longer ejects from a button register laid out differently
   (offline; not run on hardware).** The reg 0x31 codes were measured on
   one unit. On a unit idling at 0xf7, `watch` and `buttons` reported a

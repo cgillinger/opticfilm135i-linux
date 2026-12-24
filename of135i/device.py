@@ -41,7 +41,7 @@ import math
 import os
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 from datetime import datetime, timezone
 
@@ -603,7 +603,8 @@ class Scanner:
         # PARK phase implementation switch (see park_semantic() and
         # docs/replay-analysis.md): "semantic" (default since 2026-09-17)
         # issues the same motor sequence as "verbatim" -- the captured
-        # PARK op stream, byte for byte, register for register -- and
+        # PARK op stream without its two scan counter writes (see
+        # _park()), register for register -- and
         # only replaces the captured trace's fixed pacing with real
         # read-modify-write plus condition waits (park_complete_status_
         # matches(): (byte & 0xe3) == 0xe0). That condition is hardware-
@@ -1176,17 +1177,30 @@ class Scanner:
 
     def _park(self, t, ir: bool = False) -> None:
         """Dispatch on self.park_mode: "verbatim" replays `t.PARK`'s
-        captured op stream exactly as before (byte-identical, see
-        test_scan_sequence_matches_trace/test_dpi.py's
-        test_scan_sequences -- every dpi's own table module has its
-        own PARK data, hence `t` is the caller's actual table module);
-        "semantic" runs park_semantic(t), which takes its table-
-        specific constants (the two 0x8b control-write payloads and
-        the optional 0x19=0x00 write) from that same `t.PARK`. Called
-        at the end of scan()/_scan_dual() in place of the former bare
-        self._run_phase(<tables>.PARK)."""
+        captured op stream (byte-identical except for the two scan
+        counter writes below, see test_scan_sequence_matches_trace/
+        test_dpi.py's test_scan_sequences -- every dpi's own table
+        module has its own PARK data, hence `t` is the caller's actual
+        table module); "semantic" runs park_semantic(t), which takes its
+        table-specific part (the optional 0x19=0x00 write) from that
+        same `t.PARK`. Called at the end of scan()/_scan_dual() in place
+        of the former bare self._run_phase(<tables>.PARK).
+
+        Neither mode sends PARK's two control writes with wValue 0x8b
+        (wIndex 0x0b an address, wIndex 0x0f two data bytes). They are
+        the vendor's scan counter in the scanner's serial flash: every
+        vendor pass clears one more bit, and the value survives a power
+        cycle. A captured payload is therefore a stale count, not a
+        setting. What they are was pointed out by the protocol notes of
+        sasha-nordiclab/optiscan135
+        (https://github.com/sasha-nordiclab/optiscan135, MIT) and then
+        checked against this project's own captures of the vendor's
+        software; facts only were taken, no code. The tables keep the
+        two ops, as capture data."""
         if self.park_mode == "verbatim":
-            self._run_phase(t.PARK)
+            self._run_phase(replace(t.PARK, ops=[
+                op for op in t.PARK.ops
+                if not (op.kind == "cw" and op.wv == 0x008B)]))
         elif self.park_mode == "semantic":
             self.park_semantic(t, ir=ir)
         else:
@@ -1235,15 +1249,13 @@ class Scanner:
         Earlier revisions logged and continued here; changed 2026-09-05
         (P3 review) before any hardware A/B.
 
-        The table-specific constants come from `t.PARK` itself (`t`
-        defaults to tables_ir when `ir` else tables): the 0x8b
-        control-write payloads (wIndex 0x0b: 0c000100 in the 3600 dpi
-        captures, 22000100 in the 600-7200 dpi captures; wIndex 0x0f:
-        e0ff/c0ff/f8ff/feff/fcff/f0ff -- varies per dpi and IR, meaning
-        unknown, kept verbatim per table) and whether a 0x19=0x00 write
-        follows the 0x32 write-back (every dual-light table has it, the
-        plain 3600 table does not). Everything else in PARK is
-        identical across all six tables.
+        One table-specific thing comes from `t.PARK` itself (`t`
+        defaults to tables_ir when `ir` else tables): whether a
+        0x19=0x00 write follows the 0x32 write-back (every dual-light
+        table has it, the plain 3600 table does not). The tables also
+        differ in the two 0x8b control writes, the vendor's scan
+        counter, which are not sent (see _park()). Everything else in
+        PARK is identical across all six tables.
 
         Records total elapsed time into self._diag_phase_seconds
         ["park"] and wait details into self._diag_park_waits (see
@@ -1252,22 +1264,15 @@ class Scanner:
         if t is None:
             t = tables_ir if ir else tables
         park_ops = t.PARK.ops
-        ctrl_8b = [(op.wi, bytes(op.data)) for op in park_ops
-                   if op.kind == "cw" and op.wv == 0x008B]
         has_0x19 = any(
             op.kind == "cw" and op.wv == 0x0083
             and any(op.data[i] == 0x19 for i in range(0, len(op.data), 2))
             for op in park_ops
         )
-        if len(ctrl_8b) != 2:
-            raise Of135iError(
-                f"park_semantic: expected 2 control writes with wValue 0x8b in "
-                f"{t.__name__}.PARK, found {len(ctrl_8b)}"
-            )
         with self._operation("park"):
-            self._park_semantic_body(ctrl_8b, has_0x19)
+            self._park_semantic_body(has_0x19)
 
-    def _park_semantic_body(self, ctrl_8b, has_0x19) -> None:
+    def _park_semantic_body(self, has_0x19) -> None:
         self.session.phase = "park"
         waits = {
             "a_seconds": None, "a_timed_out": False,
@@ -1277,11 +1282,11 @@ class Scanner:
         # Ctrl-C -- so the sidecar/report shows how far the park got.
         self._diag_park_waits = waits
         try:
-            self._park_semantic_steps(ctrl_8b, has_0x19, waits)
+            self._park_semantic_steps(has_0x19, waits)
         finally:
             self._diag_park_waits = waits
 
-    def _park_semantic_steps(self, ctrl_8b, has_0x19, waits: dict) -> None:
+    def _park_semantic_steps(self, has_0x19, waits: dict) -> None:
         t0 = time.monotonic()
         dev = self.io.dev
         # The carriage returns from wherever the frame was, so both waits
@@ -1305,9 +1310,6 @@ class Scanner:
         self.io.write_regs([(0x36, 0xFC), (0x3A, 0x00), (0x36, 0xFC), (0x33, 0x0E)])
         self.io.write_regs([(0x03, 0x10)])
         self.io.write_regs([(0x03, 0x00)])
-
-        for wi, payload in ctrl_8b:
-            dev.ctrl_transfer(0x40, 0x04, 0x8B, wi, payload)
 
         v32 = self.io.read_reg(0x32)
         self.io.write_regs([(0x32, v32)])

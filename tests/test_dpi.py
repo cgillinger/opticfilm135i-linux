@@ -310,6 +310,8 @@ def _run_sequence(dpi):
     expected = bytearray()
     for phase in order:
         ops = phase.patched(**inj[phase.name]) if phase.name in inj else phase.ops
+        if phase.name == "park":   # the scan counter writes are not sent (test_park.py)
+            ops = [op for op in ops if op.wv != 0x008B]
         expected += b"".join(op.data for op in ops if op.kind in ("cw", "bo"))
     actual = b"".join(mock.writes)
     assert actual == bytes(expected), (

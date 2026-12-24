@@ -848,13 +848,15 @@ def build_park_program(phase) -> list[OpEntry]:
     section 2/4, hook 7) directly from `phase`'s (t.PARK's) own captured
     constants -- NOT `phase.ops` replayed verbatim -- mirroring of135i/
     device.py's Scanner._park_semantic_steps() step for step. The
-    captured phase supplies only the two 0x8b control-write payloads
-    (wIndex 0x0b/0x0f) and whether a 0x19=0x00 write follows the
+    captured phase supplies only whether a 0x19=0x00 write follows the
     pre-Wait-A 0x32 read-modify-write; everything else (the teardown
     writes, the RMW sites, the two waits, the closing idle round) is
     identical across every profile, matching park_semantic()'s own
     table-independence claim ("everything else in PARK is identical
-    across all six tables").
+    across all six tables"). The capture's two 0x8b control writes
+    (wIndex 0x0b/0x0f) are left out, as in the driver: they are the
+    vendor's scan counter in the scanner's flash (see
+    of135i/device.py's Scanner._park()).
 
     Deviations from the plan's own prose, resolved by reading
     of135i/device.py::_park_semantic_steps() directly (its docstring
@@ -866,7 +868,7 @@ def build_park_program(phase) -> list[OpEntry]:
         write_regs(): one control transfer per batch, checks the byte
         count the OS call itself returned, nothing more). This is
         confirmed against tests/test_park.py's _FakeDev, whose `events`
-        list never grows beyond the 3 raw control writes (0x8d, 0x8b x2)
+        list never grows beyond the one raw control write (0x8d)
         plus the RMW/status reads it separately tracks -- there is no
         ack-read event anywhere in that fake's model of park_semantic().
         This differs from "position"/"scan_setup", which DO carry
@@ -886,12 +888,6 @@ def build_park_program(phase) -> list[OpEntry]:
         `write_regs(idle batch); read_reg(0x32); write_regs([(0x32,
         v32b)])` -- no third transfer, no reg-0x35 read at all.
     """
-    ctrl_8b = [(op.wi, op.data) for op in phase.ops
-              if op.kind == "cw" and op.wv == 0x008B]
-    if len(ctrl_8b) != 2:
-        raise ValueError(
-            f"{phase.name}: expected 2 control writes with wValue 0x8b, "
-            f"found {len(ctrl_8b)}")
     has_0x19 = any(
         op.kind == "cw" and op.wv == 0x0083
         and any(op.data[i] == 0x19 for i in range(0, len(op.data), 2))
@@ -929,8 +925,6 @@ def build_park_program(phase) -> list[OpEntry]:
     W(0x0083, 0x0000, idle)
     W(0x0083, 0x0000, bytes([0x03, 0x10]))
     W(0x0083, 0x0000, bytes([0x03, 0x00]))
-    for wi, payload in ctrl_8b:
-        W(0x008B, wi, payload)
     RMW(0x32, 0xFF, 0x00)                      # write back unchanged
     if has_0x19:
         W(0x0083, 0x0000, bytes([0x19, 0x00]))
@@ -1932,8 +1926,8 @@ def emit() -> tuple[str, str]:
                 # The semantic PARK program (docs/sane-hook5-frame.md
                 # section 2/4, decision 3), built from this profile's own
                 # captured constants -- see build_park_program(). No byte
-                # or bulk injections: the two 0x8b payloads and the
-                # optional 0x19 write are baked into the ops directly.
+                # or bulk injections: the optional 0x19 write is baked
+                # into the ops directly.
                 entries = build_park_program(phase)
                 validate_op_program("park", entries)
                 ops_name, inj_name, inj_count, bulk_name, bulk_count = emit_op_program(
