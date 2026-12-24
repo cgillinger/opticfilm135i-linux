@@ -40,7 +40,7 @@ from typing import Callable
 
 import usb.core
 
-from . import diag, holder, image, safety, tables
+from . import buttons, diag, holder, image, safety, tables
 from .device import SUPPORTED_DPIS, Scanner
 from .usbio import InterruptOverflowError, Of135iError, UsbIo
 
@@ -3757,10 +3757,22 @@ def _cmd_eject(args: argparse.Namespace) -> int:
     return _run_writing_session(body)
 
 
+def _print_reg31_notice(scanner: Scanner) -> None:
+    """Said once, after the first poll of `watch` / `buttons`, when reg
+    0x31 did not read at rest."""
+    value = scanner.reg31_first
+    if value is not None and not buttons.is_reg31_rest(value):
+        print(f"note: reg 0x31 reads 0x{value:02x}, not the rest value of the measured "
+              "layout (a button is held, or this unit's button register is laid out "
+              "differently); presses are decoded from the register only after rest "
+              "has been seen", flush=True)
+
+
 def _cmd_watch(args: argparse.Namespace) -> int:
     """Poll the buttons (reads only) and eject on the eject button.
     Presses are seen via the EP 0x83 interrupt and via reg 0x31 (Test
-    97). The start state is checked read-only up front so an unsafe
+    97); the register counts only after it has read at rest
+    (buttons.is_reg31_rest). The start state is checked read-only up front so an unsafe
     scanner is refused immediately instead of at the first button press;
     a failed eject ends the watch (the session is failed; a further
     press must not send anything). Only "eject" ever acts, and only
@@ -3769,9 +3781,13 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         scanner.check_start_state()
         print("watching for button events (Ctrl+C to stop)", flush=True)
         previous: set[str] = set()
+        first = True
         while True:
             try:
                 pressed = scanner.poll_buttons(strict_interrupts=True)
+                if first:
+                    _print_reg31_notice(scanner)
+                    first = False
                 time.sleep(0.05)
             except KeyboardInterrupt:
                 # Idle wait interrupted: nothing was in progress.
@@ -3825,9 +3841,13 @@ def _cmd_buttons(args: argparse.Namespace) -> int:
             print("reading buttons (Ctrl+C to stop)", flush=True)
             end = None if args.duration is None else time.monotonic() + args.duration
             previous: set[str] = set()
+            first = True
             try:
                 while end is None or time.monotonic() < end:
                     pressed = scanner.poll_buttons()
+                    if first:
+                        _print_reg31_notice(scanner)
+                        first = False
                     for name in pressed:
                         if name not in previous:
                             print(f"{time.strftime('%H:%M:%S')} {name}", flush=True)

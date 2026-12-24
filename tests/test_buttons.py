@@ -8,6 +8,8 @@ Run with:
 
 from __future__ import annotations
 
+import contextlib
+import io as io_mod
 import sys
 from pathlib import Path
 
@@ -87,13 +89,17 @@ def test_poll_buttons():
 
 
 class OverflowIo(FakeIo):
+    """Always in overflow: reg 0x31 reads rest once, then Custom held."""
+
     def drain_events(self, max_events=8, timeout_ms=50):
-        self.cur = (0xD6, [])
+        self.cur = (self.polls.pop(0)[0] if self.polls else 0xD6, [])
         return "overflow"
 
 
 def test_poll_overflow_falls_back_to_reg31():
-    assert Scanner(OverflowIo([])).poll_buttons() == ["custom"]
+    sc = Scanner(OverflowIo([(0xFE, [])]))
+    assert sc.poll_buttons() == []
+    assert sc.poll_buttons() == ["custom"]
     from of135i.usbio import InterruptOverflowError
     try:
         Scanner(OverflowIo([])).poll_buttons(strict_interrupts=True)
@@ -103,8 +109,64 @@ def test_poll_overflow_falls_back_to_reg31():
     print("test_poll_overflow_falls_back_to_reg31 OK")
 
 
+def _polls(*values):
+    sc = Scanner(FakeIo([(v, []) for v in values]))
+    return [sc.poll_buttons() for _ in values]
+
+
+def test_reg31_rest_gate():
+    # Owner's unit: each press from rest, a held press across polls.
+    for value, name in ((0xB6, "eject"), (0xDE, "positive"),
+                        (0xBE, "negative"), (0xD6, "custom")):
+        assert _polls(0xFE, value, value, 0xFE) == [[], [name], [name], []]
+    # 0xfc and the transient 0x7c are rest too.
+    for rest in (0xFC, 0x7C):
+        assert _polls(rest, 0xB6) == [[], ["eject"]]
+    # A button already held at the start: nothing until pressed again.
+    assert _polls(0xB6, 0xB6, 0xFE, 0xB6) == [[], [], [], ["eject"]]
+    # A unit idling at 0xf7 never reads rest: nothing from the register.
+    values = (0xF7, 0xD7, 0xF7, 0xB7, 0xF7, 0xF3, 0xF7, 0xB3, 0xF7)
+    assert _polls(*values) == [[]] * len(values)
+    for held in (0xD7, 0xB7, 0xF3, 0xB3):
+        assert _polls(held, held, 0xF7) == [[], [], []]
+    print("test_reg31_rest_gate OK")
+
+
 class Args:
     duration = None
+
+
+def _cli_output(run):
+    out = io_mod.StringIO()
+    with contextlib.redirect_stdout(out):
+        result = run()
+    return result, out.getvalue()
+
+
+def test_cli_other_layout_unit():
+    # reg 0x01 is never read by poll_buttons, so cold and initialised
+    # scanners take the same path here; check_start_state is stubbed.
+    values = (0xF7, 0xF7, 0xD7, 0xF7, 0xB7, 0xB7, 0xF7, 0xF3, 0xB3, 0xF7)
+    polls = [(v, []) for v in values]
+    (rc, ejects), text = _cli_output(lambda: _run_watch(FakeIo(polls)))
+    assert rc == 0 and ejects == [], (rc, ejects)
+    assert text.count("reg 0x31 reads 0xf7") == 1, text
+    assert "pressed" not in text and "other event" not in text, text
+    rc, text = _cli_output(lambda: _run_buttons(FakeIo(polls), []))
+    assert rc == 0
+    assert text.splitlines()[1].startswith("note: reg 0x31 reads 0xf7"), text
+    assert len([l for l in text.splitlines() if l]) == 3, text  # header, note, stopped
+    print("test_cli_other_layout_unit OK")
+
+
+def test_cli_no_notice_at_rest():
+    for rest in (0xFE, 0xFC):
+        polls = [(rest, []), (0xB6, []), (rest, [])]
+        (rc, ejects), text = _cli_output(lambda: _run_watch(FakeIo(polls)))
+        assert ejects == [1] and "note:" not in text, text
+        rc, text = _cli_output(lambda: _run_buttons(FakeIo(polls), []))
+        assert " eject" in text and "note:" not in text, text
+    print("test_cli_no_notice_at_rest OK")
 
 
 def _run_buttons(io, capsys_lines):
@@ -171,6 +233,9 @@ def test_watch_ejects_only_for_eject_with_magazine():
 def main() -> int:
     tests = [test_decode_tables, test_poll_buttons,
              test_poll_overflow_falls_back_to_reg31,
+             test_reg31_rest_gate,
+             test_cli_other_layout_unit,
+             test_cli_no_notice_at_rest,
              test_cli_buttons_readonly,
              test_watch_ejects_only_for_eject_with_magazine]
     for t in tests:

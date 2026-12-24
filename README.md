@@ -739,6 +739,13 @@ stdout/stderr pipe can no longer abort a scan.
 .venv/bin/python -m of135i album -o Scans Rolle01   # no scanner: rebuild a film's numbered folder
 ```
 
+Both `watch` and `buttons` decode presses from reg 0x31 only after they
+have read it at rest as measured on one unit (the three button bits set,
+(value & 0x68) == 0x68); otherwise they print one note with the value
+read. A unit whose register is laid out differently therefore gets no
+presses, and no eject, from the register; presses arriving on the
+interrupt endpoint are handled as before. Verified offline only.
+
 `recrop` makes `fN.tiff` (and `fN-ir.tiff`) from a frame's preserved
 `fN.overscan.tiff` (and `fN-ir.overscan.tiff`) without scanning again.
 Use it for a frame that was refused with a margin below the 0.15 mm

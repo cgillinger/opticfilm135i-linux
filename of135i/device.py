@@ -524,6 +524,8 @@ class Scanner:
 
     def __init__(self, io: UsbIo, white_reference=None):
         self.io = io
+        self.reg31_first: int | None = None  # see poll_buttons
+        self._reg31_rest_seen = False
         # Clean white-reference profiles kept between runs (white_reference.py):
         # fills the columns a strip in front of aperture 1 blocks in the white
         # measurement. Only the real scanner (open()) has one.
@@ -1798,9 +1800,11 @@ class Scanner:
         writes, so it works in a read-only session and in the cold state
         (reg 0x01 = 0x00, where no interrupts flow but reg 0x31 still
         shows a press). Interrupt events come first, then a press
-        currently held according to reg 0x31 if not already reported;
-        the result is deduplicated. Names are from of135i.buttons
-        (Test 97). A press lasts at least 0.3 s, so a caller polling at
+        currently held according to reg 0x31 if not already reported.
+        The register is decoded only once this instance has read it at
+        rest (buttons.is_reg31_rest); the first value read is kept in
+        ``reg31_first``. The result is deduplicated. Names
+        are from of135i.buttons (Test 97). A press lasts at least 0.3 s, so a caller polling at
         about 10 Hz catches it via reg 0x31 even without interrupts; the
         same held press shows up in consecutive polls, so callers that
         act on presses must edge-detect. If EP 0x83 is in the overflow
@@ -1818,7 +1822,12 @@ class Scanner:
                 name = buttons.decode_interrupt(ev)
                 if name not in found:
                     found.append(name)
-        held = buttons.decode_reg31(self.io.read_reg(0x31))
+        value = self.io.read_reg(0x31)
+        if self.reg31_first is None:
+            self.reg31_first = value
+        if buttons.is_reg31_rest(value):
+            self._reg31_rest_seen = True
+        held = buttons.decode_reg31(value) if self._reg31_rest_seen else None
         if held is not None and held not in found:
             found.append(held)
         return found
