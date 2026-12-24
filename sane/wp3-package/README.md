@@ -386,7 +386,7 @@ With no scanner contact. The build rows were run in the worktree
 |---|---|
 | Build of `59d255866` + the thirteen commits (`autogen`, `configure --sysconfdir=/etc`, `lib`, `sanei`, `backend/libsane-genesys.la`, `-j8`), gcc | exit 0, **0 compiler warnings** (the only warnings are autotools notices from `autogen.sh`) |
 | exported symbols (`nm -D backend/.libs/libsane-genesys.so \| grep -c gl126`) | **106** (v12: 106) |
-| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at that build | run on the committed export; result pending |
+| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at that build | FULL VERIFICATION PASSED, 829 tests passed, 0 skipped, on the committed export |
 | `git bundle verify` in a clone holding the base commit | okay; one prerequisite, `59d255866…` |
 | Route A: fetch from the bundle in a clone without the new commits | tip `0506bf62…`, tree `59e7f9da…`, identical |
 | Route B: `git am` of the thirteen patches onto `59d255866` in such a clone | tree `59e7f9da…`, identical |
