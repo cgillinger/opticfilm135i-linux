@@ -3964,8 +3964,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="force a full dark/white/gain/shading calibration on every "
              "frame (today's behaviour). Default since 2026-09-17: reuse "
              "this session's first successful calibration on later frames "
-             "of the same (dpi, dual) kind, re-applying only the AFE gain "
-             "codes -- the vendor does the same on a skip-calibration "
+             "of the same (dpi, dual) kind, re-applying the AFE gain codes "
+             "and scan offsets -- the vendor does the same on a skip-calibration "
              "frame (docs/protocol-notes.md pass 14) and the shading table "
              "survives in scanner RAM across PARK. Plain 3600 dpi only; "
              "dual/IR always recalibrates (docs/driver-design.md)")

@@ -132,6 +132,24 @@ def dark_is_residual(arr: np.ndarray) -> bool:
     return 1 < int(np.unique(a).size) < _DARK_MIN_UNIQUE
 
 
+def afe_offsets_in(ops) -> list[int] | None:
+    """The last AFE offset register values (addresses 5, 6, 7) an op stream
+    writes, or None if it does not write all three. Reads the driver's own
+    capture-derived tables: what the replay sends for values it does not
+    compute. A cached-calibration frame gets its scan offsets from here
+    (device.Scanner._plain_calibration)."""
+    found: dict[int, int] = {}
+    for op in ops:
+        d = getattr(op, "data", b"")
+        if getattr(op, "kind", "") != "cw" or len(d) != 6:
+            continue
+        if d[0] == 0x51 and d[2] == 0x5D and d[4] == 0x5E and d[1] in (5, 6, 7):
+            found[d[1]] = (d[3] << 8) | d[5]
+    if set(found) != {5, 6, 7}:
+        return None
+    return [found[5], found[6], found[7]]
+
+
 def offset_codes(
     dark_a: np.ndarray, dark_b: np.ndarray
 ) -> tuple[int, int, int]:

@@ -9534,3 +9534,26 @@ written are left as they are. The question was raised by reading the
 protocol notes of
 [sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135);
 the recomputation is from this project's own data.
+
+## 2026-12-24 — Offline analysis: cached-calibration frames were scanned with other offsets
+
+Offline; no hardware, transport and statistics only. On the plain
+3600 dpi path, frames after the first in one process reuse the
+calibration and run `CAL_REWRITE`, which sent AFE offsets (registers
+5/6/7) 0x0001/0x0005/0x0000, the values captured with that phase. The
+fresh frame's white lines and scan use `CAL_SHADING_VERIFY`'s
+0x0101/0x0005/0x0001, and the shading table was measured under those.
+In the source trace the skipped frame's rewrite repeats the last offsets
+of the calibration it reuses, so the right values are the driver's own,
+not the captured ones.
+
+Production manifests show 82 cached frames (2026-10-28 and 2026-10-31).
+Size, from 13 strips: in the darkest areas red about +97 counts of 65535
+relative to the RGB mean.
+
+Changed offline: the rewrite now sends what the fresh calibration left
+in force, and the sidecar records it (`scan_offset_codes`). Wire tests
+on the fake device: fresh and cached frame end on the same registers
+5/6/7, and the cached frame differs from the earlier stream in the two
+register 5 and 7 writes only. **Not run on hardware**; an A/B (cached
+frame against `--recalibrate`) is needed before release.

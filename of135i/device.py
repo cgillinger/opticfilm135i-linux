@@ -507,7 +507,8 @@ class _PlainCal:
     calibration: str            #: "fresh" or "cached"
     cal_data: dict | None       #: None on a cache hit
     gain_codes: tuple
-    offset_codes: tuple
+    offset_codes: tuple         #: the dark-line offsets
+    scan_offset: tuple          #: AFE 5/6/7 in force for the white lines and scan
     dark_a_mean: list
     dark_b_mean: list
     dark_b_substituted: bool
@@ -652,15 +653,17 @@ class Scanner:
         # Vendor evidence: docs/protocol-notes.md pass 14 + its
         # frame-4-rewrite addendum -- SilverFast scanning frames 3, 4, 1
         # in one session runs full calibration on 3 and 1 but has frame 4
-        # skip it entirely, re-applying frame 3's AFE gain codes with a
-        # short rewrite instead (the uploaded shading table survives PARK
+        # skip it entirely, re-applying frame 3's AFE gain codes and
+        # offsets with a short rewrite instead (the uploaded shading table survives PARK
         # in scanner RAM, so it needs no re-upload either). "recalibrate"
         # forces today's full-calibration-every-frame behaviour (CLI:
         # --recalibrate); the cache is otherwise used by DEFAULT since
         # 2026-09-17.
         #
         # None = no cached calibration yet (or invalidated). Set to a dict
-        # {"key": (dpi, dual), "gain": (r,g,b), "offset": (r,g,b), plus
+        # {"key": (dpi, dual), "gain": (r,g,b), "offset": (r,g,b) (the
+        # dark-line codes), "scan_offset": (r,g,b) (AFE 5/6/7 as in force
+        # for the scan; what the cache hit sends), plus
         # the calibration-descriptive diag fields (dark means, warmup
         # summary, shading stats) so a cache-hit's diag sidecar stays
         # informative} immediately after a full calibration sequence
@@ -2419,22 +2422,28 @@ class Scanner:
                 session=self.session.snapshot())
         return self._last_good_dark_b, True
 
-    def _calibration_rewrite(self, gain_r: int, gain_g: int, gain_b: int) -> None:
-        """Re-apply cached AFE gain codes without a full recalibration.
+    def _calibration_rewrite(self, gain_r: int, gain_g: int, gain_b: int,
+                             scan_offset: tuple) -> None:
+        """Re-apply cached AFE gain and scan offsets without a full
+        recalibration.
 
         Runs tables.CAL_REWRITE (see its module-level comment and
         docs/protocol-notes.md's pass 14 addendum 3 for exactly which ops
         this is and isn't): a lamp toggle, a fixed register rewrite of
-        unknown meaning kept verbatim, then the three AFE gain-code
-        writes patched with the cached codes, then the same register
-        block 0xd0-0xf8 CAL_SHADING_MEASURE/CAL_SHADING_VERIFY already
-        carry. The offset registers (AFE 5/6/7) are written too, but with
-        the captured constants 0x0001/0x0005/0x0000, not with the cached
-        offset codes, which are never sent. The uploaded shading table is
+        unknown meaning kept verbatim, then the AFE offset writes (regs
+        5/6/7) patched with `scan_offset` -- what the fresh calibration
+        left in force for its scan, not its dark-line offset_codes --
+        and the AFE gain writes patched with the cached codes, then the
+        same register block 0xd0-0xf8 CAL_SHADING_MEASURE/
+        CAL_SHADING_VERIFY already carry. The uploaded shading table is
         what the vendor's own capture shows surviving PARK in scanner RAM.
         """
+        off_r, off_g, off_b = scan_offset
         self._run_phase(
             tables.CAL_REWRITE,
+            offset_r_hi=bytes([off_r >> 8]), offset_r_lo=bytes([off_r & 0xFF]),
+            offset_g_hi=bytes([off_g >> 8]), offset_g_lo=bytes([off_g & 0xFF]),
+            offset_b_hi=bytes([off_b >> 8]), offset_b_lo=bytes([off_b & 0xFF]),
             gain_r=bytes([gain_r]), gain_g=bytes([gain_g]), gain_b=bytes([gain_b]),
         )
 
@@ -2458,6 +2467,7 @@ class Scanner:
             calibration = "cached"
             gain_r, gain_g, gain_b = cache["gain"]
             off_r, off_g, off_b = cache["offset"]
+            scan_offset = cache["scan_offset"]
             dark_a_mean = cache["dark_a_mean"]
             dark_b_mean = cache["dark_b_mean"]
             dark_b_substituted = cache["dark_b_substituted"]
@@ -2470,7 +2480,7 @@ class Scanner:
             log.info("calibration: reusing cached codes (gain R=%#04x G=%#04x B=%#04x, "
                      "offset R=%#06x G=%#06x B=%#06x)", gain_r, gain_g, gain_b,
                      off_r, off_g, off_b)
-            self._calibration_rewrite(gain_r, gain_g, gain_b)
+            self._calibration_rewrite(gain_r, gain_g, gain_b, scan_offset)
         else:
             calibration = "fresh"
             self._last_white = None
@@ -2539,6 +2549,9 @@ class Scanner:
             self._diag_phase_seconds["cal_shading_verify"] = (
                 self._diag_phase_seconds.get("cal_shading_verify", 0.0) + (time.monotonic() - _t0)
             )
+            # The AFE offsets this phase sent stay in force for the scan.
+            scan_offset = tuple(calibrate.afe_offsets_in(
+                verify_phase.ops[:verify_phase.split_at] + remaining))
 
             dark_a_mean = [float(x) for x in dark_a.astype(np.float64).mean(axis=0)]
             dark_b_mean = [float(x) for x in dark_b.astype(np.float64).mean(axis=0)]
@@ -2573,6 +2586,7 @@ class Scanner:
                 "key": cal_key,
                 "gain": (gain_r, gain_g, gain_b),
                 "offset": (off_r, off_g, off_b),
+                "scan_offset": scan_offset,
                 "dark_a_mean": dark_a_mean,
                 "dark_b_mean": dark_b_mean,
                 "dark_b_substituted": dark_b_substituted,
@@ -2585,6 +2599,7 @@ class Scanner:
             calibration=calibration, cal_data=cal_data,
             gain_codes=(gain_r, gain_g, gain_b),
             offset_codes=(off_r, off_g, off_b),
+            scan_offset=scan_offset,
             dark_a_mean=dark_a_mean, dark_b_mean=dark_b_mean,
             dark_b_substituted=dark_b_substituted, warmup=warmup,
             shading_stats=shading_stats, shading2_stats=shading2_stats,
@@ -2751,6 +2766,7 @@ class Scanner:
             "warmup_peak_history": warmup.get("peak_history"),
             "warmup_measurement_times_s": warmup.get("measurement_times_s"),
             "offset_codes": [off_r, off_g, off_b],
+            "scan_offset_codes": list(cal.scan_offset),
             "shading": shading_stats,
             "shading2": shading2_stats,
             "white_dips": white_dips_diag,
@@ -3096,6 +3112,7 @@ class Scanner:
             "warmup_peak_history": warmup.get("peak_history"),
             "warmup_measurement_times_s": warmup.get("measurement_times_s"),
             "offset_codes": [off_r, off_g, off_b],
+            "scan_offset_codes": calibrate.afe_offsets_in(t.CAL_SHADING_VERIFY.ops),
             "shading": {"a": _shading_stats(shading_a), "b": _shading_stats(shading_b)},
             "shading2": {"a": _shading_stats(shading2_a), "b": _shading_stats(shading2_b)},
             "white_dips": {"a": [d.as_dict() for d in dips_a], "b": [d.as_dict() for d in dips_b]},
@@ -3328,6 +3345,7 @@ class Scanner:
             "warmup_peak_history": warmup.get("peak_history"),
             "warmup_measurement_times_s": warmup.get("measurement_times_s"),
             "offset_codes": [off_r, off_g, off_b],
+            "scan_offset_codes": list(cal.scan_offset),
             "shading": cal.shading_stats,
             "shading2": cal.shading2_stats,
             "white_dips": cal.white_dips_diag,
@@ -3488,6 +3506,7 @@ class Scanner:
             "warmup_peak_history": warmup.get("peak_history"),
             "warmup_measurement_times_s": warmup.get("measurement_times_s"),
             "offset_codes": [off_r, off_g, off_b],
+            "scan_offset_codes": calibrate.afe_offsets_in(t.CAL_SHADING_VERIFY.ops),
             "shading": {"a": _shading_stats(cal.shading_a), "b": _shading_stats(cal.shading_b)},
             "shading2": {"a": _shading_stats(cal.shading2_a), "b": _shading_stats(cal.shading2_b)},
             "white_dips": {"a": [d.as_dict() for d in cal.dips_a],

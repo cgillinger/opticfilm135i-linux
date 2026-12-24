@@ -6,6 +6,22 @@ one exists; "offline" means implemented and tested without the scanner.
 
 ## Unreleased
 
+- **A cached-calibration frame is scanned with the same AFE offsets as
+  the frame its calibration came from** (written and verified offline;
+  NOT run on hardware; calibration changes need a hardware A/B before
+  release). Affects only plain 3600 dpi (`--no-ir`) batches, frames after
+  the first, since v0.2.0. The cached-calibration rewrite sent the
+  captured offset values 0x0001/0x0005/0x0000 (AFE registers 5/6/7),
+  while the fresh frame, and the shading table measured for it, used
+  0x0101/0x0005/0x0001: R +2, G 0, B -1 codes apart. Measured on
+  production strips (13 strips): in the darkest areas red sat about +97
+  counts of 65535 higher relative to the RGB mean. The driver now sends
+  on a cached frame the values its own fresh calibration left in force;
+  only the register 5 and 7 writes change on the wire. The `diag.json`
+  sidecar has a new key, `scan_offset_codes`, with the offsets in force
+  for the white lines and the scan (`offset_codes` still means the
+  dark-line codes). Dual profiles and the SANE backend have no cached
+  path and send what they sent before.
 - **Cross-unit tool and hardware reports** (offline). The archive no longer
   carries the tester's user name or home path (tar owner names, unscrubbed
   `doctor-*.json` and error text, symlinked home and mount points). New issue

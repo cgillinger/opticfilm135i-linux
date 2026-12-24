@@ -161,7 +161,8 @@ single USB operation the driver would otherwise perform:
 Policy, not a hardware requirement: by default the driver runs a full
 dark/white/gain/shading calibration only on the FIRST frame of a
 plain-3600 session and, on later frames, re-applies only the AFE gain
-codes (`Scanner._calibration_rewrite()`, `tables.CAL_REWRITE`).
+codes and scan offsets (`Scanner._calibration_rewrite()`,
+`tables.CAL_REWRITE`).
 `--recalibrate` (CLI) / `Scanner.recalibrate = True` (library) restores
 the previous every-frame behaviour.
 
@@ -169,11 +170,12 @@ Vendor evidence: docs/protocol-notes.md pass 14, and its "frame-4
 rewrite" addendum (2026-09-17) which decoded the exact ops. SilverFast
 scanning frames 3, 4, 1 in one session runs the full calibration on 3
 and 1, but frame 4 skips it entirely and just rewrites the AFE gain
-codes from frame 3 before positioning -- the uploaded shading table
-survives PARK in scanner RAM, so it never needs re-uploading either.
-No matching per-frame OFFSET rewrite exists in that capture; only gain
-is per-frame data there (see the addendum for why this is not the same
-as the earlier, looser "gain/offset" phrasing in pass 14 itself).
+codes and offsets (registers 5/6/7) from frame 3 before positioning --
+the uploaded shading table survives PARK in scanner RAM, so it never
+needs re-uploading either. Corrected 2026-12-24: this section said no
+offset rewrite exists in the capture and only gain is per-frame data.
+The dark-line offset codes are not rewritten; the offsets in force for
+the scan are (protocol-notes.md, addendum 3 item 3).
 
 Scope: plain 3600 dpi only, cached per `Scanner` instance (a new CLI
 invocation always calibrates fresh) and keyed on `(dpi, dual)`.
