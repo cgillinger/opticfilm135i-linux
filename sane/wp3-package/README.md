@@ -1,13 +1,13 @@
 # WP-3 package — the exact SANE submission series, exported
 
-**Status: revision v13 prepared 2026-12-24, NOT pushed.** The merge
+**Status: revision v13 prepared and pushed 2026-12-24.** The merge
 request (!1032,
 <https://gitlab.com/sane-project/backends/-/merge_requests/1032>) holds
-v10 (fork source branch `wp3-gl126-submission-v5`, tip `4a6b1b4da`,
-pushed 2026-12-08). v13 is v12 with one commit added on top, v12 is v11
+v13 since 2026-12-24 (fork source branch `wp3-gl126-submission-v5`, tip
+`0506bf624`; before that v10, tip `4a6b1b4da`, pushed 2026-12-08). v13 is v12 with one commit added on top, v12 is v11
 with one and v11 is v10 with one: the ten v10 commits keep their ids and
 the base is unchanged, so nothing is rebased and v13 is a fast-forward of
-v10. The push to the merge request is the owner's step:
+v10. The owner pushed it with:
 
 ```
 git -C ~/Dokument/Github/sane-wp3-v13 push fork wp3-gl126-submission-v13:wp3-gl126-submission-v5
@@ -401,10 +401,10 @@ the clang build.
 
 ## What was pushed, and from where
 
-v13 has not been pushed anywhere (nor was v12). It exists as the local
-branch `wp3-gl126-submission-v13` in the `sane-wp3-v13` worktree of the
-sane-backends clone and as this package. The push to the merge request is
-the owner's step; it is a fast-forward of v10.
+v13 was pushed by the owner on 2026-12-24 from the local branch
+`wp3-gl126-submission-v13` (the `sane-wp3-v13` worktree of the
+sane-backends clone) to the fork branch `wp3-gl126-submission-v5`, as a
+fast-forward of v10. v11 and v12 were never pushed on their own.
 
 v10 was pushed to the merge request on 2026-12-08; its source branch
 `wp3-gl126-submission-v5` holds `4a6b1b4da`.

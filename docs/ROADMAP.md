@@ -395,7 +395,7 @@ owner's decision. **Pushed 2026-12-08.** Revision v13 (v10 plus the
 7200 dpi pixel-row commit, run on hardware in Test 127, the commit that
 stops the park writing the scan counter, run on hardware in Test 128, and
 a wording-only commit about the second unit) is prepared and exported to
-`sane/wp3-package/`, NOT pushed.
+`sane/wp3-package/`, and was **pushed 2026-12-24**.
 
 ---
 
