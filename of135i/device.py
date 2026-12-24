@@ -653,8 +653,8 @@ class Scanner:
         # Vendor evidence: docs/protocol-notes.md pass 14 + its
         # frame-4-rewrite addendum -- SilverFast scanning frames 3, 4, 1
         # in one session runs full calibration on 3 and 1 but has frame 4
-        # skip it entirely, re-applying frame 3's AFE gain codes with a
-        # short rewrite instead (the uploaded shading table survives PARK
+        # skip it entirely, re-applying frame 3's AFE gain codes and
+        # offsets with a short rewrite instead (the uploaded shading table survives PARK
         # in scanner RAM, so it needs no re-upload either). "recalibrate"
         # forces today's full-calibration-every-frame behaviour (CLI:
         # --recalibrate); the cache is otherwise used by DEFAULT since
