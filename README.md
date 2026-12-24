@@ -542,6 +542,10 @@ every dust speck appeared three times in the IR image).
 five dual profiles in Test 61, including measured sub-line IR-to-
 visible registration.)
 
+With dust removal (`--ir` without `--no-clean`) the overscan frame is
+already cleaned too; the pixels it replaced are kept in
+`<stem>.undust.npz` (see "Undoing dust removal" below).
+
 **A scanner whose frames sit early or late.** The positioning model was
 fitted on one scanner. On another unit the holder can sit a fraction of
 a millimetre away from it: every frame then has a small margin on one
@@ -613,7 +617,8 @@ keeps the per-frame cycle. See `docs/whole-strip-sweep-design.md` and
 
 The main `fN.tiff` is always the **raw negative** (calibrated,
 channel-aligned, and — with IR, unless `--no-clean` — dust-cleaned; not an
-untouched sensor dump). Do colour (inversion, white balance, tone) later
+untouched sensor dump; `fN.undust.npz` keeps what the cleaning replaced,
+see "Undoing dust removal" below). Do colour (inversion, white balance, tone) later
 in your editor. On the plain 3600 path each frame carries the same
 aperture-registered contract as `scan`: `fN.overscan.tiff` preserves the
 full window, `fN.tiff` is the verified crop, and a frame whose coverage
@@ -657,8 +662,9 @@ ONE joint suggestion for where to slide the strip next, and numbers that count
 frame positions from the strip's front end (`docs/film-110.md` §15).
 Resume is **between strips**: the roll number advances past the highest
 recorded or on-disk roll, an existing roll is not overwritten without
-`--force` (which first clears that roll's previous `f*.tiff`/`.diag.json`
-so the dir is not a mix of two runs), and an interrupted strip is recorded
+`--force` (which first clears that roll's previous `fN.tiff`, `-ir`,
+`-preview`, `.diag.json` and `.undust.npz` files by exact name, so the dir
+is not a mix of two runs; `-uncleaned` copies and your own files stay), and an interrupted strip is recorded
 failed and re-run whole
 (there is no mid-strip resume). The manifest records per-frame calibration
 and whether a residual dark_b was auto-corrected (docs/test-log.md
@@ -751,6 +757,7 @@ stdout/stderr pipe can no longer abort a scan.
 .venv/bin/python -m of135i buttons [--duration S]  # read-only: print button presses
 .venv/bin/python -m of135i recrop --min-margin 0.05 roll-006/f4.overscan.tiff   # no scanner: crop a refused frame
 .venv/bin/python -m of135i album -o Scans Rolle01   # no scanner: rebuild a film's numbered folder
+.venv/bin/python -m of135i undust roll-006/f4.tiff # no scanner: uncleaned copies of a dust-cleaned frame
 ```
 
 Both `watch` and `buttons` decode presses from reg 0x31 only after they
@@ -807,6 +814,36 @@ host info. Every `scan` additionally writes a `<output>.diag.json`
 sidecar per frame with the computed calibration values, phase timings,
 lamp-warmup measurements and poll/mismatch counters — disable with
 `--no-diag`.
+
+#### Undoing dust removal
+
+Every frame written with dust removal gets `<stem>.undust.npz` beside it:
+the positions and original values of the pixels the cleaning changed, with
+a SHA-256 of the uncleaned frame (typically about 1-2 MB for a 3600 dpi
+strip frame, more for slides). `of135i undust FILE` (any of the frame's
+names) writes `<stem>-uncleaned.overscan.tiff` and, when `<stem>.tiff` is
+still a crop of the overscan frame, `<stem>-uncleaned.tiff`. No existing
+file is altered; `--overwrite` replaces earlier `-uncleaned` files. It
+writes nothing if the record and the overscan file do not give back the
+recorded frame. Exit 0 when everything was restored, 2 when anything was
+not (an edited product: only the overscan frame is restored).
+
+- The overscan copy is identical to what `--no-clean` would have written.
+  The cropped copy holds the uncleaned pixels of the delivered crop; if
+  coverage was measured on the visible image rather than IR, the crop
+  edges may differ from what `--no-clean` would have chosen.
+- `scan --positive`: the original negative values are in the record, but
+  the positive file cannot be rebuilt, and `undust` refuses.
+- 110 `image<N>.tiff` photographs are not restored directly: restore the
+  frame file (`p<k>-f<N>`) and cut again.
+- A record that cannot be written is only a warning; the frame is
+  delivered as usual. A whole-strip sweep then keeps `sweep.raw`.
+- Frames scanned before this existed have no record.
+
+Verified offline; not run on hardware. The idea of keeping dust removal
+reversible comes from the sasha-nordiclab/optiscan135 project
+(https://github.com/sasha-nordiclab/optiscan135, MIT); the idea only was
+taken, no code.
 
 ### When something goes wrong
 

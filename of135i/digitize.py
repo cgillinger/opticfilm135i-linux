@@ -155,7 +155,8 @@ SWEEP_JSON_NAME = "sweep.json"
 def clear_roll_outputs(out_dir: str, prefix: str, roll: int, *,
                        include_sweep: bool = True) -> list[str]:
     """Delete this roll's per-frame output files -- for each frame exactly
-    ``fN.tiff``, ``fN-ir.tiff``, ``fN-preview.tiff`` and ``fN.diag.json`` --
+    ``fN.tiff``, ``fN-ir.tiff``, ``fN-preview.tiff``, ``fN.diag.json`` and
+    ``fN.undust.npz`` --
     so a --force re-scan cannot leave a previous run's sidecars mixed in
     beside the new ones. Returns the names removed. The manifest is
     untouched (append-only; the re-run appends a fresh record).
@@ -176,7 +177,8 @@ def clear_roll_outputs(out_dir: str, prefix: str, roll: int, *,
     names = []
     for frame in FRAMES:
         names += [f"f{frame}.tiff", f"f{frame}-ir.tiff",
-                  f"f{frame}-preview.tiff", f"f{frame}.diag.json"]
+                  f"f{frame}-preview.tiff", f"f{frame}.diag.json",
+                  f"f{frame}.undust.npz"]
     if include_sweep:
         names += [SWEEP_RAW_NAME, SWEEP_JSON_NAME]
     for name in names:
@@ -270,7 +272,7 @@ FILM110_FRAME_TAGS = tuple(f"p{k}" for k in range(1, FILM110_MAX_PASSES + 1)) \
 FILM110_MAX_IMAGE = 20
 _FILM110_FRAME_SUFFIXES = (".tiff", "-ir.tiff", ".overscan.tiff",
                            "-ir.overscan.tiff", ".diag.json", ".cal.npz",
-                           "-preview.tiff")
+                           "-preview.tiff", ".undust.npz")
 
 
 def frame_path_110(out_dir: str, prefix: str, roll: int, tag: str,

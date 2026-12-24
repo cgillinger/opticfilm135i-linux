@@ -19,7 +19,9 @@ check for film), crop both channels to the same lines, rotate back and
 write `<stem>.tiff` and `<stem>-ir.tiff`. The overscan files are never
 altered. Dust removal is not repeated: the visible overscan frame of a
 dual scan is already the cleaned image (it is written after
-image.remove_dust). A record of the run goes to `<stem>.recrop.json`.
+image.remove_dust; `of135i undust` restores the original pixels from
+`<stem>.undust.npz`, also after a recrop). A record of the run goes to
+`<stem>.recrop.json`.
 
 Not for a `scan --positive` frame: its overscan file is the positive
 rendering (mirrored, inverted), on which the plastic edge detector is not

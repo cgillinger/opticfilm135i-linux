@@ -49,6 +49,20 @@ one exists; "offline" means implemented and tested without the scanner.
   600 dpi). v11 (the 7200 dpi pixel-row commit, run in Test 127 at frame 1,
   visible lines; infrared, frames 2 to 6 and the slide holder at 7200 dpi
   not run) was never pushed on its own and is part of v12.
+- **Dust removal can be undone (offline; not run on hardware).** `scan`
+  and `digitize` now write `<stem>.undust.npz` for every frame they clean:
+  the replaced pixels' positions and original values and a SHA-256 of the
+  uncleaned frame. The new offline command `of135i undust` writes
+  `-uncleaned` copies of the overscan frame and the cropped product; no
+  existing file is altered and every image the driver writes is
+  byte-identical to before. `diag.json` and the manifest's `per_frame`
+  entry gain a `dust` block (changed pixels, fraction, record file). A
+  sweep keeps `sweep.raw` if a cleaned frame has no record. Not covered:
+  rebuilding a `scan --positive` file (the original values are kept) and
+  frames scanned earlier. The idea of keeping dust removal reversible
+  comes from the sasha-nordiclab/optiscan135 project
+  (https://github.com/sasha-nordiclab/optiscan135, MIT); the idea only was
+  taken, no code.
 - **`watch` no longer ejects from a button register laid out differently
   (offline; not run on hardware).** The reg 0x31 codes were measured on
   one unit. On a unit idling at 0xf7, `watch` and `buttons` reported a

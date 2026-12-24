@@ -351,8 +351,9 @@ apertures; photograph identity by content is the 110 problem and stays in
   started/finished UTC).
 - `sweep.raw` is removed after a fully successful roll (every window
   verified or recorded empty) unless `--keep-sweep`; it is KEPT on any
-  failure, on an unresolved sweep and on any frame whose coverage did not
-  verify. Whenever `sweep.raw` is left on disk the CLI says so in
+  failure, on an unresolved sweep, on any frame whose coverage did not
+  verify, and when a dust-cleaned frame has no `fN.undust.npz` record
+  (`sweep.raw` is then the only copy of its original pixels). Whenever `sweep.raw` is left on disk the CLI says so in
   plain words on stderr, with its size and path ("sweep.raw kept (1.3 GB):
   …"), so the operator can decide what to do with it. Rationale: 1.3–2 GB per strip is not archival material once the
   per-frame overscan files (the raw-data contract) are written, but no
