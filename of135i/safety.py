@@ -340,6 +340,9 @@ class HardwareSession:
         self.stop_scope = False
         self.stop_requested = False
         self.stop: dict | None = None
+        #: Set by the CLI while its SIGINT handler is installed; without it
+        #: no scan pass opens a stop scope.
+        self.stop_handler_installed = False
         self.last_execute_pulse_utc: str | None = None
         self._lock = threading.RLock()
 
@@ -504,6 +507,8 @@ class HardwareSession:
         accepted the scope stays open, so that repeats are ignored. Closed
         before the flag is read, so a signal in between is either refused
         or seen."""
+        if self.stop_requested:
+            return
         self.stop_scope = False
         if self.stop_requested:
             self.stop_scope = True
@@ -512,8 +517,14 @@ class HardwareSession:
         """Ask the running pass to stop at its next chunk boundary. Called
         from a signal handler, so it takes no lock and only sets a flag.
         False (nothing changed) outside the scope or in a session that is
-        not ARMED: the caller then treats the interrupt as usual."""
-        if not self.stop_scope or self.state is not SessionState.ARMED or self.failure is not None:
+        not ARMED: the caller then treats the interrupt as usual. Once a
+        request has been accepted, repeats answer True (and are thereby
+        ignored) until the next pass, unless the session fails."""
+        if self.state is not SessionState.ARMED or self.failure is not None:
+            return False
+        if self.stop_requested:
+            return True
+        if not self.stop_scope:
             return False
         self.stop_requested = True
         return True

@@ -433,9 +433,15 @@ program is not recovery.
 
 ### The one exception: Ctrl-C while image lines are arriving
 
-**Status: verified offline; not run on hardware.** The behaviour of a
-signal arriving during a blocking USB transfer has not been exercised on
-hardware.
+**Status: verified offline; not run on hardware.** Among the things not
+run on hardware:
+
+- a signal arriving during a blocking USB read;
+- whether image data left unread in the scanner disturbs the next
+  calibration;
+- eject after a stop;
+- the 726-line minimum below: it is a tenfold different travel between
+  600 and 7200 dpi.
 
 In the `of135i` command line tool, Ctrl-C during the image data of a scan
 pass (per frame or whole strip) does not fail the session. The driver
@@ -459,8 +465,8 @@ It applies only when all of these hold:
 
 A Ctrl-C during the last chunk (or after a short bulk read) cannot shorten
 the pass: it runs to its normal end, parks, and the frame is discarded.
-Once one Ctrl-C has been taken, further ones are ignored until the park
-has ended. A failure of any kind after it (USB error, timeout, a park that
+Once one Ctrl-C has been taken, further ones are ignored until the stop
+has been reported and, in `digitize`, recorded. A failure of any kind after it (USB error, timeout, a park that
 does not complete) fails the session as usual: no retry, power cycle.
 
 Everything outside this is unchanged and still needs a power cycle:

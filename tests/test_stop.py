@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import logging
 import signal
 import sys
 import tempfile
 import threading
 from contextlib import contextmanager
 from pathlib import Path
+
+import numpy as np
+import tifffile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,9 +85,21 @@ def sigint():
     signal.raise_signal(signal.SIGINT)
 
 
+@contextmanager
+def handled(rig):
+    """The CLI's SIGINT handler installed for ``rig``'s scanner."""
+    with cli._sigint_requests_stop() as guard:
+        guard.scanner = rig.scanner
+        rig.scanner.session.stop_handler_installed = True
+        try:
+            yield
+        finally:
+            rig.scanner.session.stop_handler_installed = False
+
+
 def run(rig, fn):
     """``fn()`` under the CLI's SIGINT handler; (result, exception)."""
-    with fast_time(), cli._sigint_requests_stop(lambda: rig.scanner):
+    with fast_time(), handled(rig):
         try:
             return fn(), None
         except BaseException as e:            # noqa: BLE001 -- KeyboardInterrupt
@@ -701,8 +718,8 @@ def test_stopped_frame_is_like_a_frame_never_scanned():
 
 
 def test_stopped_110_pass_numbering_and_finalize():
-    """110: stopped before anything was stored, the pass number is not used
-    up; stopped later, the earlier apertures are finalised as usual."""
+    """110: stopped later, the earlier apertures are finalised as usual;
+    the stopped run counts as a pass either way."""
     for at, stored in ((10, []), (_frame1_chunks() + 10, [1])):
         finalized = []
         real = cli._film110_finalize
@@ -722,14 +739,18 @@ def test_stopped_110_pass_numbering_and_finalize():
             assert rec["status"] == "interrupted", rec
             assert [e["frame"] for e in rec["per_frame"]] == stored, rec
             assert bool(finalized) == bool(stored), (at, finalized)
-            assert digitize.film110_next_pass(d, "", 1) == (2 if stored else 1)
+            assert digitize.film110_next_pass(d, "", 1) == 2
     print("test_stopped_110_pass_numbering_and_finalize OK")
 
 
 def test_handler_is_restored_and_only_installed_where_it_should_be():
     default = signal.default_int_handler
-    with cli._sigint_requests_stop(lambda: None):
-        assert signal.getsignal(signal.SIGINT) is not default
+    with cli._sigint_requests_stop() as outer:
+        installed = signal.getsignal(signal.SIGINT)
+        assert installed is not default and outer is not None
+        with cli._sigint_requests_stop() as inner:          # nested: shared
+            assert inner is outer and signal.getsignal(signal.SIGINT) is installed
+        assert signal.getsignal(signal.SIGINT) is installed
         try:
             sigint()
         except KeyboardInterrupt:
@@ -737,7 +758,7 @@ def test_handler_is_restored_and_only_installed_where_it_should_be():
         else:
             raise AssertionError("no scanner: Ctrl-C must interrupt")
     assert signal.getsignal(signal.SIGINT) is default
-    # restored when opening the scanner fails, and after an interrupt
+    # restored when opening the scanner fails
     def boom():
         raise safety.Of135iError("no device")
 
@@ -746,21 +767,306 @@ def test_handler_is_restored_and_only_installed_where_it_should_be():
     assert signal.getsignal(signal.SIGINT) is default
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
-        with cli._sigint_requests_stop(lambda: None):
-            assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+        with cli._sigint_requests_stop() as guard:
+            assert guard is None and signal.getsignal(signal.SIGINT) is signal.SIG_IGN
     finally:
         signal.signal(signal.SIGINT, default)
     seen = []
 
     def worker():
-        with cli._sigint_requests_stop(lambda: None):
-            seen.append(signal.getsignal(signal.SIGINT))
+        with cli._sigint_requests_stop() as guard:
+            seen.append((guard, signal.getsignal(signal.SIGINT)))
 
     th = threading.Thread(target=worker)
     th.start()
     th.join()
-    assert seen == [default]
+    assert seen == [(None, default)]
     print("test_handler_is_restored_and_only_installed_where_it_should_be OK")
+
+
+# ----------------------------------------------------------- later additions
+
+
+@contextmanager
+def sigint_at_line(code, n, when=lambda: True):
+    """SIGINT as the n-th line (from 0) of ``code`` run while ``when()`` is
+    about to execute. ``["fired"]`` tells whether there was such a line."""
+    seen = {"lines": 0, "fired": False}
+
+    def local(frame, event, arg):
+        if event == "line" and when():
+            seen["lines"] += 1
+            if seen["lines"] == n + 1:
+                seen["fired"] = True
+                sigint()
+        return local
+
+    old = sys.gettrace()
+    sys.settrace(lambda frame, event, arg: local if frame.f_code is code else None)
+    try:
+        yield seen
+    finally:
+        sys.settrace(old)
+
+
+def test_sigint_at_each_line_of_seal_stop_scope():
+    lines = 0
+    while True:
+        rig = Rig()
+        rig.at[10] = sigint
+        with sigint_at_line(safety.HardwareSession.seal_stop_scope.__code__, lines) as seen:
+            _, exc = run(rig, rig.scan)
+        if not seen["fired"]:
+            break
+        assert isinstance(exc, safety.PassStoppedError), (lines, repr(exc))
+        assert park_writes(rig.fake) == 1 and rig.scanner.session.state is SessionState.ARMED
+        lines += 1
+    assert lines >= 2, lines
+    print("test_sigint_at_each_line_of_seal_stop_scope OK")
+
+
+def test_sigint_after_park_and_during_the_report_is_ignored():
+    """Every line run after the accepted request in _raise_if_stopped,
+    scan(), the CLI's report and its wrapper; and the record writing."""
+    codes = (Scanner._raise_if_stopped.__code__, Scanner.scan.__code__,
+             cli._stopped_message.__code__, cli._run_writing_session.__code__)
+    for code in codes:
+        lines = 0
+        while True:
+            with tempfile.TemporaryDirectory() as d:
+                args = parse(["digitize", "--out", d, "--dpi", str(DPI), "--assume-loaded",
+                              "--cal-wait-scanstop", "off"])
+                with cli_rig(10) as (rig, err):
+                    with sigint_at_line(code, lines,
+                                        lambda: rig.scanner.session.stop_requested) as seen:
+                        rc = cli._cmd_digitize(args)
+                if not seen["fired"]:
+                    break
+                e = err.getvalue()
+                assert rc == 130 and "stopped by the operator" in e, (code.co_name, lines, rc, e)
+                assert "Traceback" not in e and "Power the scanner" not in e, e
+                assert digitize.read_manifest(d)[-1]["status"] == "interrupted"
+            lines += 1
+        assert lines >= 1, code.co_name
+    for extra, target, name in ((["--album", "a"], cli, "_album_sync_after"),
+                                ([], digitize, "append_manifest"),
+                                (["--sweep"], digitize, "append_manifest"),
+                                (["--film", "110"], cli, "_film110_fill_record"),
+                                (["--film", "110"], cli, "_film110_finalize")):
+        fired, current = [], []
+        real = getattr(target, name)
+
+        def noisy(*a, real=real, current=current, **k):
+            # only after an accepted request (some of these also run before)
+            if current[0].scanner.session.stop_requested:
+                fired.append(1)
+                sigint()
+            return real(*a, **k)
+
+        with tempfile.TemporaryDirectory() as d:
+            args = parse(["digitize", "--out", d, "--dpi", str(DPI), "--assume-loaded",
+                          "--cal-wait-scanstop", "off", *extra])
+            # the 110 finalize needs an earlier aperture: stop in the second
+            at = _frame1_chunks() + 10 if name == "_film110_finalize" else 10
+            with patched(target, name, noisy), cli_rig(at) as (rig, err):
+                current.append(rig)
+                rc = cli._cmd_digitize(args)
+            assert fired and rc == 130, (name, rc, err.getvalue())
+            assert digitize.read_manifest(d)[-1]["status"] == "interrupted", name
+    print("test_sigint_after_park_and_during_the_report_is_ignored OK")
+
+
+@contextmanager
+def logged():
+    records: list = []
+
+    class H(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    logger, h = logging.getLogger("of135i"), H()
+    level = logger.level
+    logger.addHandler(h)
+    logger.setLevel(logging.INFO)
+    try:
+        yield records
+    finally:
+        logger.removeHandler(h)
+        logger.setLevel(level)
+
+
+def test_scope_and_its_log_line_need_an_installed_handler():
+    line = "Ctrl-C from here stops the pass"
+    rig = Rig()
+    with logged() as records:
+        _, exc = run(rig, rig.scan)
+    assert exc is None and sum(line in r for r in records) == 1, records
+    opened = []
+    rig = Rig()
+    rig.at[5] = lambda: opened.append(rig.scanner.session.stop_scope)
+    with fast_time(), logged() as records:
+        rig.scan()
+    assert opened == [False] and not any(line in r for r in records)
+    print("test_scope_and_its_log_line_need_an_installed_handler OK")
+
+
+def test_a_held_request_is_announced_once():
+    line = "waiting for the current data to finish"
+    for name, first_at, short_at, t in (("below threshold", 2, None, T600),
+                                        ("last chunk", N, None, T600),
+                                        ("short read", 3, 4, T600),
+                                        ("last chunk, tail descriptor", 50, None, tables_ir)):
+        rig = Rig(t)
+        arm = _short_reads(rig)
+
+        def first(rig=rig, short_at=short_at, arm=arm):
+            sigint()
+            if short_at:
+                rig.at[short_at] = arm
+
+        rig.at[first_at] = first
+
+        def go(rig=rig):
+            if t is T600:
+                return rig.scan()
+            rig.scanner.initialize(ir=True, dpi=3600)
+            return rig.scanner.scan(frame=1, ir=True, dpi=3600, lines=50 * t.LINES_PER_CHUNK)
+
+        with logged() as records:
+            _, exc = run(rig, go)
+        assert isinstance(exc, safety.PassStoppedError), (name, repr(exc))
+        assert sum(line in r for r in records) == 1, (name, records)
+    rig = Rig()
+    rig.at[10] = sigint                      # honoured at once: nothing to wait for
+    with logged() as records:
+        run(rig, rig.scan)
+    assert not any(line in r for r in records)
+    print("test_a_held_request_is_announced_once OK")
+
+
+def _sweep(rig, dpi):
+    rig.scanner.initialize(ir=True, dpi=dpi)
+    return rig.scanner.sweep(1, 1, dpi=dpi, sink=lambda b: None)
+
+
+def _scan_table(rig, t, want):
+    if t is tables:
+        rig.scanner.initialize()
+        return rig.scanner.scan(frame=1)
+    rig.scanner.initialize(ir=True, dpi=t.DPI)
+    return rig.scanner.scan(frame=1, ir=True, dpi=t.DPI, lines=(want + 3) * t.LINES_PER_CHUNK)
+
+
+def test_stopped_wire_for_every_table_scan_and_sweep():
+    """Normal pass up to descriptor k, then the normal PARK. (The plain
+    sweep is withdrawn.)"""
+    cases = [("scan", tables, 32)]
+    for dpi, want in ((600, 8), (1200, 16), (2400, 46), (3600, 46), (7200, 91)):
+        cases += [("scan", dual_tables(dpi), want), ("sweep", dual_tables(dpi), want)]
+    failed = []
+    for operation, t, want in cases:
+        wires = []
+        for request in (False, True):
+            rig = Rig(t)
+            if request:
+                rig.at[2] = sigint
+
+            def go(rig=rig):
+                return (_sweep(rig, t.DPI) if operation == "sweep"
+                        else _scan_table(rig, t, want))
+
+            _, exc = run(rig, go)
+            ok = isinstance(exc, safety.PassStoppedError) if request else exc is None
+            assert ok, (operation, t.__name__, repr(exc))
+            wires.append(rig.fake.wire_log)
+        normal, stopped = wires
+        expected = normal[:desc_index(normal, t, want)] + normal[park_start(normal):]
+        if stopped != expected:
+            failed.append((operation, t.__name__, len(stopped), len(expected)))
+    assert not failed, failed
+    print("test_stopped_wire_for_every_table_scan_and_sweep OK")
+
+
+def test_from_frames_ignores_a_record_without_frames():
+    with tempfile.TemporaryDirectory() as d:
+        base = ["digitize", "--film", "110", "--roll", "1", "--out", d]
+        rdir = digitize.roll_dir(d, "", 1)
+        rdir.mkdir(parents=True)
+        frame = np.full((600, 400, 3), 20000, dtype=np.uint16)
+        for suffix in (".tiff", "-ir.tiff"):
+            tifffile.imwrite(str(rdir / f"p1-f1{suffix}"), frame, photometric="rgb")
+        first = {"roll": 1, "prefix": "", "film": "110", "pass": 1, "status": "ok",
+                 "per_frame": [{"frame": 1, "main": str(rdir / "p1-f1.tiff")}],
+                 "dpi": DPI, "ir": True}
+        digitize.append_manifest(d, first)
+        digitize.append_manifest(d, {"roll": 1, "prefix": "", "film": "110", "pass": 2,
+                                     "status": "interrupted", "per_frame": [],
+                                     "dpi": 1200, "ir": not first["ir"]})
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = cli._cmd_digitize(parse([*base, "--from-frames"]))
+        assert "disagree" not in err.getvalue() and rc in (0, 5), (rc, err.getvalue())
+        rebuilt = digitize.read_manifest(d)[-1]
+        assert rebuilt["source"] == "frames" and rebuilt["dpi"] == DPI, rebuilt
+    print("test_from_frames_ignores_a_record_without_frames OK")
+
+
+def test_a_stopped_110_run_still_renumbers():
+    real = cli._film110_fill_record
+    called = []
+
+    def fill(record, *a, **k):
+        real(record, *a, **k)
+        record["anchor_shift"] = 2
+
+    def rebuild(args):
+        called.append((args.roll, args.from_frames, args._anchor_shift))
+        return 0
+
+    with tempfile.TemporaryDirectory() as d:
+        args = parse(["digitize", "--film", "110", "--roll", "1", "--out", d, "--dpi", str(DPI),
+                      "--assume-loaded", "--cal-wait-scanstop", "off"])
+        with patched(cli, "_film110_fill_record", fill), \
+                patched(cli, "_digitize_from_frames", rebuild), \
+                cli_rig(_frame1_chunks() + 10) as (rig, err):
+            rc = cli._cmd_digitize(args)
+        assert rc == 130 and called == [(1, True, 2)], (rc, called, err.getvalue())
+    print("test_a_stopped_110_run_still_renumbers OK")
+
+
+#: Keys of a normal run's manifest record and frame sidecar before this
+#: feature (recorded from the preceding revision on the same fake device).
+_RECORD_KEYS = """dir dpi finished_utc frames ir no_clean per_frame positive prefix roll rotate
+stage started_utc status""".split()
+_FRAME_KEYS = """calibration coverage_reason coverage_source coverage_verified dark_b_substituted
+dust dust_cleaned frame gain_codes ir ir_overscan main offset_codes overscan preview stage""".split()
+_DIAG_KEYS = """cal_data cal_scanstop_waits calibration chunk_count cli coverage
+cr_mismatch_details cr_mismatches dark_a_mean dark_b_mean dark_b_substituted dpi dual dust feedl
+finished_utc frame gain_codes lines offset_codes output overscan_mm park_mode park_waits
+phase_seconds poll_settle poll_settle_max_s poll_timeout_details poll_timeouts position_offset_mm
+raw_bytes session shading shading2 started_utc total_seconds warmup_attempts warmup_exhausted
+warmup_gain_history warmup_measurement_times_s warmup_peak_history white_blocked white_dips
+white_max white_mean width""".split()
+_COVERAGE_KEYS = """leading_line leading_margin_mm reason source trailing_line trailing_margin_mm
+verified""".split()
+_SESSION_KEYS = """cold_init_done execute_pulses execute_pulses_attempted failure last_write_utc
+operations phase readonly refusal start_reg01 start_state state verified_utc writes
+writes_attempted""".split()
+
+
+def test_existing_record_and_sidecar_keys_are_all_still_there():
+    with tempfile.TemporaryDirectory() as d:
+        args = parse(["digitize", "--out", d, "--dpi", str(DPI), "--assume-loaded",
+                      "--frames", "1", "--cal-wait-scanstop", "off"])
+        with cli_rig(None) as (rig, err):
+            cli._cmd_digitize(args)
+        rec = digitize.read_manifest(d)[-1]
+        side = json.loads((digitize.roll_dir(d, "", 1) / "f1.diag.json").read_text())
+    for have, want in ((rec, _RECORD_KEYS), (rec["per_frame"][0], _FRAME_KEYS),
+                       (side, _DIAG_KEYS), (side["coverage"], _COVERAGE_KEYS),
+                       (side["session"], _SESSION_KEYS)):
+        assert not set(want) - set(have), set(want) - set(have)
+    print("test_existing_record_and_sidecar_keys_are_all_still_there OK")
 
 
 def main():

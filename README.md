@@ -668,7 +668,7 @@ recorded or on-disk roll, an existing roll is not overwritten without
 `--force` (which first clears that roll's previous `fN.tiff`, `-ir`,
 `-preview`, `.diag.json` and `.undust.npz` files by exact name, so the dir
 is not a mix of two runs; `-uncleaned` copies and your own files stay), and an interrupted strip is recorded
-failed and re-run whole
+failed (`interrupted` when a Ctrl-C stopped a scan pass and the holder was returned) and re-run whole
 (there is no mid-strip resume). The manifest records per-frame calibration
 and whether a residual dark_b was auto-corrected (docs/test-log.md
 Test 32–33).

@@ -38,6 +38,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 
 import usb.core
@@ -288,28 +289,45 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+#: The installed stop handler's state (see _sigint_requests_stop), or None.
+_stop_guard: SimpleNamespace | None = None
+
+
 @contextlib.contextmanager
-def _sigint_requests_stop(current: Callable[[], Scanner | None]):
-    """While a writing session runs: Ctrl-C during a scan pass's image data
-    asks the pass to stop (the holder is returned); anywhere else it raises
-    KeyboardInterrupt as before. Installed only in the main thread and only
-    over Python's own handler (an ignored or embedder-owned SIGINT is left
-    alone), and always restored."""
-    if (threading.current_thread() is not threading.main_thread()
-            or signal.getsignal(signal.SIGINT) is not signal.default_int_handler):
-        yield
+def _sigint_requests_stop():
+    """Ctrl-C during a scan pass's image data asks the pass to stop (the
+    holder is returned), and once it has been taken further ones are ignored;
+    anywhere else it raises KeyboardInterrupt as before. Installed only in
+    the main thread and only over Python's own handler (an ignored or
+    embedder-owned SIGINT is left alone), and always restored.
+
+    Yields the guard whose ``scanner`` the caller sets (None when not
+    installed). Nested uses share the outermost handler, so a caller can
+    keep it in place until its record of a stopped run is written."""
+    global _stop_guard
+    if threading.current_thread() is not threading.main_thread():
+        yield None
         return
+    if _stop_guard is not None:
+        yield _stop_guard
+        return
+    if signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+        yield None
+        return
+    guard = SimpleNamespace(scanner=None)
 
     def handler(signum, frame):
-        scanner = current()
+        scanner = guard.scanner
         if scanner is None or not scanner.session.request_stop():
             signal.default_int_handler(signum, frame)
 
     signal.signal(signal.SIGINT, handler)
+    _stop_guard = guard
     try:
-        yield
+        yield guard
     finally:
         signal.signal(signal.SIGINT, signal.default_int_handler)
+        _stop_guard = None
 
 
 def _stopped_message(e: safety.PassStoppedError) -> str:
@@ -339,10 +357,18 @@ def _run_writing_session(body: Callable[[Scanner], int],
     returns 130 and ``stopped``, if given, is filled in.
     """
     scanner: Scanner | None = None
-    with _sigint_requests_stop(lambda: scanner):
+    with _sigint_requests_stop() as guard:
         try:
             with Scanner.open() as scanner:
-                return body(scanner)
+                session = getattr(scanner, "session", None)
+                if guard is None or session is None:
+                    return body(scanner)
+                guard.scanner = scanner
+                session.stop_handler_installed = True
+                try:
+                    return body(scanner)
+                finally:
+                    session.stop_handler_installed = False
         except safety.PassStoppedError as e:
             print(_stopped_message(e), file=sys.stderr)
             if stopped is not None:
@@ -2712,12 +2738,15 @@ def _digitize_from_frames(args: argparse.Namespace) -> int:
     if any((r.get("strips") or 1) != 1 for r in recs):
         return refuse(f"roll {roll} was recorded as a two-strip load, "
                       f"which this version does not handle")
+    # A record that carries no frames (a run stopped or failed before its
+    # first one was stored) says nothing about the stored files.
+    framed = [r for r in recs if r.get("per_frame")] or recs
     for key in ("dpi", "ir"):
-        vals = {(bool(r.get(key)) if key == "ir" else r.get(key)) for r in recs}
+        vals = {(bool(r.get(key)) if key == "ir" else r.get(key)) for r in framed}
         if len(vals) != 1 or None in vals:
             return refuse(f"roll {roll}'s stored records disagree on {key} "
                           f"({sorted(map(str, vals))}); a rebuild needs one value")
-    dpi, ir = recs[0]["dpi"], bool(recs[0].get("ir"))
+    dpi, ir = framed[0]["dpi"], bool(framed[0].get("ir"))
 
     by_pass: dict = {}
     for r in recs:
@@ -2764,7 +2793,7 @@ def _digitize_from_frames(args: argparse.Namespace) -> int:
             stage = rdir / f".rebuild-{stamp}-{attempt}-{n}"
         try:
             rc, last, restart, records, why, unident = _rebuild_attempt(
-                args, roll, rdir, plan, recs[0], dpi, ir, shift,
+                args, roll, rdir, plan, framed[0], dpi, ir, shift,
                 attempt == 1 and not shift, stage)
         except Exception as e:
             rc, last, restart, records, unident = 1, None, None, [], []
@@ -3224,22 +3253,24 @@ def _digitize_sweep(args: argparse.Namespace) -> int:
         print("ejected")
         return 0
 
-    stopped: dict = {}
-    try:
-        rc = _run_writing_session(body, stopped)
-    except BaseException as e:
-        record_failed("sweep", error=repr(e))
-        keep_note()
-        raise
-    if rc == EXIT_BUSY:
-        return _busy_not_started(roll)
-    if stopped:
-        record_failed("scan", status="interrupted", holder_returned=True,
-                      per_frame=[])
-        if raw_path.exists():
-            _sweep_stopped_note(raw_path, stopped["complete"])
-        print(f"roll {roll} interrupted; recorded.", file=sys.stderr)
-        return rc
+    # The stop handler stays until a stopped run's record is written.
+    with _sigint_requests_stop():
+        stopped: dict = {}
+        try:
+            rc = _run_writing_session(body, stopped)
+        except BaseException as e:
+            record_failed("sweep", error=repr(e))
+            keep_note()
+            raise
+        if rc == EXIT_BUSY:
+            return _busy_not_started(roll)
+        if stopped:
+            record_failed("scan", status="interrupted", holder_returned=True,
+                          per_frame=[])
+            if raw_path.exists():
+                _sweep_stopped_note(raw_path, stopped["complete"])
+            print(f"roll {roll} interrupted; recorded.", file=sys.stderr)
+            return rc
     if rc != 0:
         record_failed("sweep", rc=rc)
         keep_note()
@@ -3685,37 +3716,39 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
     # record the roll as failed -- with what was saved -- before the error
     # propagates, so its number is not silently reused. No further scan,
     # eject or recovery runs after a failure.
-    stopped: dict = {}
-    try:
-        rc = _run_writing_session(body, stopped)
-    except BaseException as e:
-        record_failed("scan", error=repr(e))
-        raise
-    if rc == EXIT_BUSY:
-        return _busy_not_started(roll)
-    finished = datetime.now(timezone.utc).isoformat()
-    ok = (rc == 0 or (rc == 4 and not c.incomplete)
-          or (rc == 5 and film110 and (c.state.numbering_basis == "unidentified"
-                                       or c.state.unidentified)))
-    c.record.update(finished_utc=finished, per_frame=c.per_frame,
-                    status="ok" if ok else "failed",
-                    stage=None if ok else "scan")
-    if stopped:
-        c.record.update(status="interrupted", holder_returned=True)
-    if film110:
-        _film110_fill_record(c.record, c.state, c.rdir, c.prior)
-    # The images are already on disk; a manifest write that fails here must
-    # not turn a successful scan into a crash. Warn loudly instead -- the
-    # disk-based overwrite guard still protects the roll on the next run.
-    try:
-        digitize.append_manifest(args.out, c.record)
-    except Exception as me:
-        print(f"warning: roll {c.roll} scanned OK but the manifest write failed "
-              f"({me!r}); the images are saved in {c.rdir}. The manifest is out "
-              f"of date -- record it by hand or re-run with --force.",
-              file=sys.stderr)
-    else:
-        _album_sync_after(args, c.roll)
+    # The stop handler stays until a stopped run's record is written.
+    with _sigint_requests_stop():
+        stopped: dict = {}
+        try:
+            rc = _run_writing_session(body, stopped)
+        except BaseException as e:
+            record_failed("scan", error=repr(e))
+            raise
+        if rc == EXIT_BUSY:
+            return _busy_not_started(roll)
+        finished = datetime.now(timezone.utc).isoformat()
+        ok = (rc == 0 or (rc == 4 and not c.incomplete)
+              or (rc == 5 and film110 and (c.state.numbering_basis == "unidentified"
+                                           or c.state.unidentified)))
+        c.record.update(finished_utc=finished, per_frame=c.per_frame,
+                        status="ok" if ok else "failed",
+                        stage=None if ok else "scan")
+        if stopped:
+            c.record.update(status="interrupted", holder_returned=True)
+        if film110:
+            _film110_fill_record(c.record, c.state, c.rdir, c.prior)
+        # The images are already on disk; a manifest write that fails here must
+        # not turn a successful scan into a crash. Warn loudly instead -- the
+        # disk-based overwrite guard still protects the roll on the next run.
+        try:
+            digitize.append_manifest(args.out, c.record)
+        except Exception as me:
+            print(f"warning: roll {c.roll} scanned OK but the manifest write failed "
+                  f"({me!r}); the images are saved in {c.rdir}. The manifest is out "
+                  f"of date -- record it by hand or re-run with --force.",
+                  file=sys.stderr)
+        else:
+            _album_sync_after(args, c.roll)
 
     if (film110 and (rc in (0, 5) or stopped) and not c.state.aborted
             and c.record.get("status") in ("ok", "interrupted")

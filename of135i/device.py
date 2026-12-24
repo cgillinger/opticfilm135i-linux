@@ -633,6 +633,7 @@ class Scanner:
         # was honoured in it.
         self._stop_pass: tuple[int, int] | None = None
         self._stop_record: dict | None = None
+        self._stop_wait_logged = False
 
         # Calibration-buffer capture (see _CalCapture / DUMP_CAL_ENV):
         # active only when the env var names an output directory. Held for
@@ -1213,7 +1214,8 @@ class Scanner:
     def _stop_gate(self, lines_per_chunk: int, n_chunks: int,
                    light_mode: str) -> Callable[[int], bool]:
         """The ``stop_check`` of one scan pass (see _exec_ops). It acts
-        only while k < n_chunks: after the last chunk the pass's own tail
+        only while k < n_chunks, and it opens the scope only when a stop
+        handler is installed (session.stop_handler_installed): after the last chunk the pass's own tail
         always runs (dual 3600's tail issues a descriptor with the same
         data as an image read). After the first complete chunk it opens the session's stop scope (semantic
         park and a light mode in _STOP_LIGHT_MODES only); it answers True
@@ -1225,13 +1227,16 @@ class Scanner:
             if k >= n_chunks:
                 return False
             session = self.session
-            if k == 1 and self.park_mode == "semantic" and light_mode in _STOP_LIGHT_MODES:
+            if (k == 1 and session.stop_handler_installed and self.park_mode == "semantic"
+                    and light_mode in _STOP_LIGHT_MODES):
                 session.open_stop_scope()
                 log.info("image data arriving (chunk 1 of %d): Ctrl-C from here stops "
                          "the pass and returns the holder", n_chunks)
             lines = k * lines_per_chunk
-            if not (session.stop_scope and session.stop_requested
-                    and lines >= _STOP_MIN_WIRE_LINES):
+            if not (session.stop_scope and session.stop_requested):
+                return False
+            if lines < _STOP_MIN_WIRE_LINES:
+                self._note_stop_waiting()
                 return False
             log.info("stop requested: pass stopped after chunk %d of %d (%d lines); "
                      "sending PARK", k, n_chunks, lines)
@@ -1248,9 +1253,18 @@ class Scanner:
 
         return check
 
+    def _note_stop_waiting(self) -> None:
+        """Tell the operator once that an accepted stop request is being
+        held. Never called from the signal handler."""
+        if not self._stop_wait_logged:
+            self._stop_wait_logged = True
+            log.info("stop requested: waiting for the current data to finish before "
+                     "returning the holder")
+
     def _begin_stop_pass(self) -> None:
         """Forget any earlier pass's stop request before a new pass."""
         self.session.stop_requested = False
+        self._stop_wait_logged = False
         self._stop_record = None
         self._stop_pass = None
 
@@ -1305,6 +1319,8 @@ class Scanner:
         # until this park has ended. Without one, Ctrl-C interrupts the
         # park, as it always has.
         self.session.seal_stop_scope()
+        if self.session.stop_requested and self._stop_record is None:
+            self._note_stop_waiting()       # too late to shorten the pass
         if self.park_mode == "verbatim":
             self._run_phase(replace(t.PARK, ops=[
                 op for op in t.PARK.ops

@@ -11,7 +11,8 @@ one exists; "offline" means implemented and tested without the scanner.
   sends the ordinary park and leaves the scanner idle: exit code 130 as
   before, nothing written for the frame, no eject, no power cycle.
   `digitize` records the roll as `interrupted`, with the stopped frame in
-  `interrupted_frame` and not in `per_frame`. Ctrl-C at any other time, and
+  `interrupted_frame` and not in `per_frame`; a stopped whole-strip sweep
+  leaves its partial `sweep.raw` on disk. Ctrl-C at any other time, and
   any error after the request, behaves as before. The conditions are in
   docs/hardware-safety.md. Source: that the vendor's software stops a pass
   by sending the ordinary park writes was pointed out by the protocol notes
