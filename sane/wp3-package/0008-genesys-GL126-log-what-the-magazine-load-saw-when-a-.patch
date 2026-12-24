@@ -1,7 +1,7 @@
 From 4aee8dff60c07b9079a6ab4de8d6d770615f492f Mon Sep 17 00:00:00 2001
 From: bearyjd <28201062+bearyjd@users.noreply.github.com>
 Date: Thu, 5 Nov 2026 23:09:59 -0500
-Subject: [PATCH 08/11] genesys: GL126, log what the magazine load saw when a
+Subject: [PATCH 08/12] genesys: GL126, log what the magazine load saw when a
  program op fails
 
 On one unit "Load film" fails after the magazine edge and the 600 ms

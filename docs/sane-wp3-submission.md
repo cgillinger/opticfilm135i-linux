@@ -14,20 +14,32 @@ list. Submitted is not accepted: whether and when anything is merged is
 the maintainers' decision. The completion of B2 is recorded in
 `docs/ROADMAP.md`.
 
-**Revision v11 (prepared offline 2026-12-23) is NOT pushed.** It is v10
+**Revision v12 (prepared 2026-12-24) is NOT pushed.** It is v11 with one
+commit on top, "genesys: GL126, do not write the scan counter when
+parking": v10 and earlier sent two control writes at the end of every scan
+pass with fixed values copied from captures, and those writes are the
+vendor's scan counter in the scanner's serial flash
+(`docs/protocol-notes.md`, "The scan counter in the serial flash"). The
+commit takes the two writes out of the park program of all six profiles.
+v11's commits keep their ids, so v12 is a fast-forward of v10; the push to
+the merge request is the owner's step. Run on hardware on 2026-12-24
+(Test 128: load, plain 3600 dpi, 600 dpi, eject). The package in
+`sane/wp3-package/` holds v12: twelve commits on base
+`59d255866046e5909208b3da3a6911dd2896a7ec`, tip
+`a31a4585be7c3fef5675a8db0c354be2a2c2fee7`, tree
+`812964d74dab911a0d8f2f3ebcd4aba220f2737f`. Proposed description text:
+section 7b.
+
+**Revision v11 (prepared offline 2026-12-23) was not pushed on its own**;
+v12 contains it. It is v10
 with one commit on top, "genesys: GL126, bring the two pixel rows
 together at 7200 dpi": edges at 7200 dpi had a comb because the sensor's
 two pixel rows, 4 lines apart, were delivered as read
-(`docs/protocol-notes.md`, "Pixel-row stagger at 7200 dpi"). The base and
-the ten v10 commits are unchanged, so v11 is a fast-forward of v10; the
-push to the merge request is the owner's step. Run on hardware on
-2026-12-24 (Test 127: frame 1 at 7200 dpi, the visible lines, even and
-odd columns in register; the infrared source at 7200 dpi not run). The
-package in `sane/wp3-package/` holds v11: eleven commits on base
-`59d255866046e5909208b3da3a6911dd2896a7ec`, tip
-`06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c`, tree
-`393d549f1d76de1090d6ffd812e9eb8100be4348`. Proposed description text:
-section 7b.
+(`docs/protocol-notes.md`, "Pixel-row stagger at 7200 dpi"). Run on
+hardware on 2026-12-24 (Test 127: frame 1 at 7200 dpi, the visible lines,
+even and odd columns in register; the infrared source at 7200 dpi not
+run). Tip `06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c`, tree
+`393d549f1d76de1090d6ffd812e9eb8100be4348`.
 
 **Revision v10 (prepared offline 2026-12-06) was pushed to the merge
 request on 2026-12-08** at the maintainer's request. It is v9
@@ -161,7 +173,8 @@ has not started and nothing is merged. §1 has the details.
 | | |
 |---|---|
 | v7 (pushed 2026-10-13) | branch `wp3-gl126-submission-v7`, worktree `~/Dokument/Github/sane-wp3-v7`, base `a8676a6f7d21adf5137936a3b406fbde70795220`, 5 commits, tip `cf21d4327b86ec768c1dbfda25451052c994ee47`, tree `f2a530c170b91065c7b5f8b60b71e4aa73af4257` |
-| v11 (prepared 2026-12-23, NOT pushed) | branch `wp3-gl126-submission-v11`, worktree `~/Dokument/Github/sane-wp3-v11`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 11 commits (the ten of v10 with their ids, plus the 7200 dpi pixel rows), tip `06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c`, tree `393d549f1d76de1090d6ffd812e9eb8100be4348` |
+| v12 (prepared 2026-12-24, NOT pushed) | branch `wp3-gl126-submission-v12`, worktree `~/Dokument/Github/sane-wp3-v12`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 12 commits (the eleven of v11 with their ids, plus the park without the scan counter writes), tip `a31a4585be7c3fef5675a8db0c354be2a2c2fee7`, tree `812964d74dab911a0d8f2f3ebcd4aba220f2737f` |
+| v11 (prepared 2026-12-23, not pushed on its own) | branch `wp3-gl126-submission-v11`, worktree `~/Dokument/Github/sane-wp3-v11`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 11 commits (the ten of v10 with their ids, plus the 7200 dpi pixel rows), tip `06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c`, tree `393d549f1d76de1090d6ffd812e9eb8100be4348` |
 | v10 (pushed 2026-12-08) | branch `wp3-gl126-submission-v10`, worktree `~/Dokument/Github/sane-wp3-v10`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 10 commits (the seven of v9 with their ids, plus the two of bearyjd and the slide holder), tip `4a6b1b4da01af06e34d333d953f405c8492ef5da`, tree `2d7efbcf97f7cca62b83fad7c19be92e1e62efaa` |
 | v9 (pushed 2026-11-08) | branch `wp3-gl126-submission-v9`, worktree `~/Dokument/Github/sane-wp3-v9`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 7 commits (the five of v8 with their ids, plus `8f409b42c` and `18bea9b32`), tip `18bea9b3242d0f099155a6be761273dca55132bb`, tree `60c3bff8768a39b201a2dd0282e733a45273a7de` |
 | v8 (pushed 2026-10-16) | branch `wp3-gl126-submission-v8`, worktree `~/Dokument/Github/sane-wp3-v8`, base `59d255866046e5909208b3da3a6911dd2896a7ec`, 5 commits (`ac80e0a82`, `787f03718`, `506f5898e`, `cfb390a6d`, `94628f3f2`), tip `94628f3f2f538b7bc215d90d65ef1f92ff5dae6a`, tree `ab97f45fcb35d812262216f815423f3716a0159a` |
@@ -412,9 +425,11 @@ a gap; see §7.
 
 ## 4. Hardware evidence, and its limits
 
-All of it from **one scanner**. Only one exists for this project and no
-second unit will be available, so cross-unit behaviour is unverified and
-is declared as a limitation rather than assumed.
+The tests in this table are all from **one scanner**, the only one this
+project has. The backend has also run on one other user's unit (v9 and
+the slide path, sections 1 and 6; the README says which units have run the
+driver). Cross-unit behaviour beyond that is unverified and is declared as
+a limitation rather than assumed.
 
 | test | what it establishes |
 |---|---|
@@ -620,15 +635,15 @@ day. Two edits; everything else stays.
 > supported: the backend has no long-scan mode, and that holder has not
 > been tried.
 
-## 7b. Merge request description edits for v11 (ready to paste, owner posts)
+## 7b. Merge request description edits for v12 (ready to paste, owner posts)
 
-Prepared 2026-12-24, to go with the push of v11. One addition; everything
-else stays.
+Prepared 2026-12-24, to go with the push of v12, which carries both
+commits made since v10. One addition; everything else stays.
 
 **Add after the v10 paragraph (section 7a):**
 
-> Revision v11 adds one commit on top of v10; the base and the ten v10
-> commits are unchanged. At 7200 dpi the sensor delivers two rows of
+> Revision v12 adds two commits on top of v10; the base and the ten v10
+> commits are unchanged. The first: at 7200 dpi the sensor delivers two rows of
 > 3600 dpi pixels in each line, 4 lines apart along the film, and the
 > backend delivered them as read, so edges across the film had a fine
 > comb. The commit gives the GL126 7200 dpi sensor entries `stagger_y`
@@ -638,8 +653,21 @@ else stays.
 > and so are the other resolutions. Run on the developer's unit: frame 1
 > at 7200 dpi Color through `scanimage`, 10512 x 10660 px, 1 351 254 528
 > raw bytes, no poll timeouts, even and odd columns in register in R, G
-> and B. Not run with v11: the infrared source at 7200 dpi, frames 2 to 6,
+> and B. Not run with it: the infrared source at 7200 dpi, frames 2 to 6,
 > and the slide holder at 7200 dpi.
+>
+> The second commit fixes a fault: v10 and earlier wrote fixed counter
+> values to the scanner at every park. The park program ended each scan
+> pass with two control writes (value 0x008b) copied from captures of the
+> vendor's software. They are the vendor's scan counter, kept in the
+> scanner's serial flash. The two writes are removed from all six
+> profiles; every other write, read and wait in the park is unchanged. Run
+> on the developer's unit: load, plain 3600 dpi, 600 dpi and eject through
+> `scanimage`, every park completed, no poll timeouts. Not run with it:
+> the other resolutions and the infrared source. What the writes are was
+> pointed out by the optiscan135 project
+> (github.com/sasha-nordiclab/optiscan135) and checked against captures of
+> the vendor's software.
 
 ## 8. Changes to shared genesys code, hunk by hunk
 
@@ -760,7 +788,7 @@ v10 adds the slide holder (issue #70), with these changes in shared code:
 | `doc/sane-genesys.man` | a `FILM MAGAZINE (GL126)` section (from bearyjd's text patch) and a paragraph on the `holder` option | documentation | none |
 
 v11 brings the two pixel rows together at 7200 dpi, with one change in
-shared code:
+shared code (v12 changes only the GL126 tables):
 
 | file | change | class | effect on other ASICs |
 |---|---|---|---|
