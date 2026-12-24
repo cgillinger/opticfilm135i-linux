@@ -30,7 +30,13 @@ What is known and what is not:
   any unit.
 - What the manufacturer's software uses the count for is not established.
   The hardware run shows nothing about the counter itself.
-- No repair step is known or needed for the driver to work.
+- On the developer's unit the counter read back unchanged after hundreds
+  of parks: the writes landed on positions the counter had already used.
+  The counters seen in recordings from two other units stand further on
+  still. A unit whose counter stood before the replayed positions (a
+  nearly new one) could have had bits cleared ahead of its count; that
+  has not been seen. The counter has therefore not counted the scans
+  made with this driver, and it does not count them now.
 
 A SANE backend built and installed from an earlier revision goes on
 sending the writes until it is built again from this release
