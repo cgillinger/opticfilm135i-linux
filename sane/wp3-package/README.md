@@ -1,19 +1,33 @@
 # WP-3 package — the exact SANE submission series, exported
 
-**Status: revision v12 prepared 2026-12-24, run on hardware the same day
-(Test 128), NOT pushed.** The merge request (!1032,
+**Status: revision v13 prepared 2026-12-24, NOT pushed.** The merge
+request (!1032,
 <https://gitlab.com/sane-project/backends/-/merge_requests/1032>) holds
 v10 (fork source branch `wp3-gl126-submission-v5`, tip `4a6b1b4da`,
-pushed 2026-12-08). v12 is v11 with one commit added on top, and v11 is
-v10 with one: the ten v10 commits keep their ids and the base is
-unchanged, so nothing is rebased and v12 is a fast-forward of v10. The
-push to the merge request is the owner's step. The series is exactly this
-repository's `sane/` (the nine `gl126_*` files and
-`gl126-integration.patch`) with the two exposure-time edits described
-under v7, as twelve commits in two forms that recreate it without manual
-reconstruction.
+pushed 2026-12-08). v13 is v12 with one commit added on top, v12 is v11
+with one and v11 is v10 with one: the ten v10 commits keep their ids and
+the base is unchanged, so nothing is rebased and v13 is a fast-forward of
+v10. The push to the merge request is the owner's step:
 
-## Why v12 exists
+```
+git -C ~/Dokument/Github/sane-wp3-v13 push fork wp3-gl126-submission-v13:wp3-gl126-submission-v5
+```
+
+The series is exactly this repository's `sane/` (the nine `gl126_*` files
+and `gl126-integration.patch`) with the two exposure-time edits described
+under v7, as thirteen commits in
+two forms that recreate it without manual reconstruction.
+
+## Why v13 exists
+
+- **Commit 13, "say that the backend has run on a second unit":** the
+  `.desc` comment now reads "Experimental: developed on a single unit;
+  also run on one other user's unit.", and a comment in `gl126.cpp` no
+  longer says that only one unit exists. Comments and description text
+  only; no code changes. v12 was run on hardware (Test 128) and was not
+  pushed on its own.
+
+## History: why v12 existed (contained in v13)
 
 - **Commit 12, "do not write the scan counter when parking":** the end of
   every scan pass sent two control writes with value `0x008b` (an address
@@ -77,7 +91,7 @@ format and one error text; no added line touches `dev->interface`).
 Every GL126 file in the v10 tree was byte-identical to this repository's
 `sane/` of that day except `gl126.cpp`, which keeps the v7 divergence (the
 `exposure_lperiod` assignment, and the comment above it, exist only in
-`sane/`). This still holds for v12. `sane/gl126-integration.patch` carries the slide holder's
+`sane/`). This still holds for v13. `sane/gl126-integration.patch` carries the slide holder's
 non-GL126 parts (`genesys.cpp`, `genesys.h`, `settings.h`) and, since
 v10, the man page changes (base `1d47d7c`).
 
@@ -152,7 +166,7 @@ clone is based on the older upstream).
 
 | file | what |
 |---|---|
-| `wp3-gl126-submission.bundle` | `git bundle` of the series, `59d255866..wp3-gl126-submission-v12`. Preserves the exact commit ids. |
+| `wp3-gl126-submission.bundle` | `git bundle` of the series, `59d255866..wp3-gl126-submission-v13`. Preserves the exact commit ids. |
 | `0001-genesys-add-support-for-the-GL126-ASIC.patch` | commit 1 |
 | `0002-genesys-add-the-Plustek-OpticFilm-135i-07b3-1436.patch` | commit 2 |
 | `0003-genesys-frame-selection-and-magazine-handling-for-th.patch` | commit 3 |
@@ -164,10 +178,11 @@ clone is based on the older upstream).
 | `0009-genesys-GL126-tell-the-operator-when-to-take-the-mag.patch` | commit 9 (bearyjd, text) |
 | `0010-genesys-GL126-the-slide-holder.patch` | commit 10 |
 | `0011-genesys-GL126-bring-the-two-pixel-rows-together-at-7.patch` | commit 11 |
-| `0012-genesys-GL126-do-not-write-the-scan-counter-when-par.patch` | commit 12 (new in v12) |
+| `0012-genesys-GL126-do-not-write-the-scan-counter-when-par.patch` | commit 12 |
+| `0013-genesys-GL126-say-that-the-backend-has-run-on-a-seco.patch` | commit 13 (new in v13, wording only) |
 
-Patches 1 to 11 differ from the v11 export only in their numbering
-(`n/12`; patches 1 to 10 the same way from the v10 export).
+Patches 1 to 12 differ from the v12 export only in their numbering
+(`n/13`).
 
 ## Revisions
 
@@ -189,13 +204,20 @@ branch 'various_fix_warnings' into 'master'", `origin/master` as fetched
 | 10 | `4a6b1b4da01af06e34d333d953f405c8492ef5da` | `2d7efbcf97f7cca62b83fad7c19be92e1e62efaa` | genesys: GL126, the slide holder |
 | 11 | `06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c` | `393d549f1d76de1090d6ffd812e9eb8100be4348` | genesys: GL126, bring the two pixel rows together at 7200 dpi |
 | 12 | `a31a4585be7c3fef5675a8db0c354be2a2c2fee7` | `812964d74dab911a0d8f2f3ebcd4aba220f2737f` | genesys: GL126, do not write the scan counter when parking |
+| 13 | `0506bf62422d4b75aada2b87a7578597d5956a8c` | `59e7f9da6ee9dd55ab9f289dd76d3fc0b1cb858d` | genesys: GL126, say that the backend has run on a second unit |
 
-The tip tree `812964d7…` is the identity of the package: any route below
-that ends on that tree has recreated it exactly. v11 was tip
+The tip tree `59e7f9da…` is the identity of the package: any route below
+that ends on that tree has recreated it exactly. v12 was tip
+`a31a4585b…`, tree `812964d7…`; v11 was tip
 `06c90d3ac…`, tree `393d549f…`; v10 was tip
 `4a6b1b4da…`, tree `2d7efbcf…`; v9 tip `18bea9b32…`, tree `60c3bff8…`; v8
 tip `94628f3f2f53…`, tree `ab97f45fcb35…`; v7 tip `cf21d4327b86…`, tree
 `f2a530c170b9…`; v6 tip `ec21b712f1c1…`, tree `83568e8e8eaf…`.
+
+### Hardware evidence for v13
+
+Commit 13 changes no code, so nothing new was run on hardware; the runs
+remain those of v11 and v12 (Tests 127 and 128).
 
 ### Hardware evidence for v12
 
@@ -311,10 +333,10 @@ Either route needs a clone of sane-backends containing the base commit.
 ```
 git clone https://gitlab.com/sane-project/backends.git sane-backends
 cd sane-backends
-git fetch /path/to/wp3-gl126-submission.bundle wp3-gl126-submission-v12
+git fetch /path/to/wp3-gl126-submission.bundle wp3-gl126-submission-v13
 git checkout -b wp3-gl126-submission FETCH_HEAD
-git rev-parse HEAD            # a31a4585be7c3fef5675a8db0c354be2a2c2fee7
-git rev-parse HEAD^{tree}     # 812964d74dab911a0d8f2f3ebcd4aba220f2737f
+git rev-parse HEAD            # 0506bf62422d4b75aada2b87a7578597d5956a8c
+git rev-parse HEAD^{tree}     # 59e7f9da6ee9dd55ab9f289dd76d3fc0b1cb858d
 ```
 
 **Route B — the patches (same trees, new commit ids):**
@@ -324,7 +346,7 @@ git clone https://gitlab.com/sane-project/backends.git sane-backends
 cd sane-backends
 git checkout -b wp3-gl126-submission 59d255866
 git am /path/to/00[01][0-9]-*.patch
-git rev-parse HEAD^{tree}     # 812964d74dab911a0d8f2f3ebcd4aba220f2737f
+git rev-parse HEAD^{tree}     # 59e7f9da6ee9dd55ab9f289dd76d3fc0b1cb858d
 ```
 
 The bundle's one prerequisite is `59d255866…` (`git bundle verify`, run
@@ -345,7 +367,7 @@ nm -D backend/.libs/libsane-genesys.so | grep -c gl126     # 106
 
 Note on the SONAME: sane-backends' `autogen.sh` patches libtool
 (`patches/ltmain.sh.patch`) so that every backend plugin carries the
-SONAME `libsane.so.1`; the v7 to v12 builds have it. The v6 and development
+SONAME `libsane.so.1`; the v7 to v13 builds have it. The v6 and development
 builds carry `libsane-genesys.so.1` (the patch had not taken there), as
 does Fedora's packaged plugin. The installed backend is loaded by absolute
 path, so the SONAME does not matter to the dll; it did matter to this
@@ -355,37 +377,32 @@ put a shim directory (`libsane.so.1` -> the built plugin) first on the
 probe's rpath, so they test the build they were pointed at under either
 SONAME.
 
-## Verification of this export (v12, 2026-12-24)
+## Verification of this export (v13, 2026-12-24)
 
-With no scanner contact. The build rows were run on a scratch clone holding
-the base and the twelve patches.
+With no scanner contact. The build rows were run in the worktree
+`sane-wp3-v13`.
 
 | check | result |
 |---|---|
-| Standalone build on `59d255866` + the twelve commits (`autogen`, `configure --sysconfdir=/etc`, `lib`, `sanei`, `backend/libsane-genesys.la`, `-j8`), gcc | exit 0, **0 compiler warnings** |
-| exported symbols (`nm -D backend/.libs/libsane-genesys.so \| grep -c gl126`) | **106** (v11: 106) |
-| upstream `genesys_unit_tests` (`make -C testsuite/backend/genesys check`) | PASS (1/1) |
-| upstream `tools/style-check.sh` on the files the series changes | exit 0 |
-| clang build of the genesys backend in the project's CI image (`registry.gitlab.com/sane-project/ci-envs:fedora-39-clang`, clang 17.0.1, `CXXFLAGS=-Werror`; `lib`, `sanei`, `backend/libsane-genesys.la`), then the genesys unit tests there | build exit 0, no warning (`-Werror`); unit tests PASS (1/1) |
-| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at the gcc build in the worktree `sane-wp3-v12` | FULL VERIFICATION PASSED, 829 tests passed, 0 skipped, on the committed export (about 8 minutes) |
+| Build of `59d255866` + the thirteen commits (`autogen`, `configure --sysconfdir=/etc`, `lib`, `sanei`, `backend/libsane-genesys.la`, `-j8`), gcc | exit 0, **0 compiler warnings** (the only warnings are autotools notices from `autogen.sh`) |
+| exported symbols (`nm -D backend/.libs/libsane-genesys.so \| grep -c gl126`) | **106** (v12: 106) |
+| `tools/release_check.py` with `SANE_BACKENDS_DIR` pointing at that build | run on the committed export; result pending |
 | `git bundle verify` in a clone holding the base commit | okay; one prerequisite, `59d255866…` |
-| Route A: fetch from the bundle in a clone without the v12 commits | tip `a31a4585…`, tree `812964d7…`, identical |
-| Route B: `git am` of the twelve patches onto `59d255866` in such a clone | tree `812964d7…`, identical |
+| Route A: fetch from the bundle in a clone without the new commits | tip `0506bf62…`, tree `59e7f9da…`, identical |
+| Route B: `git am` of the thirteen patches onto `59d255866` in such a clone | tree `59e7f9da…`, identical |
 | symlinks in the recreated tree | 0 |
-| patches 1 to 11 against the v11 export | identical except the `n/12` numbering |
+| patches 1 to 12 against the v12 export | identical except the `n/13` numbering |
 | the GL126 files against this repository's `sane/` | byte-identical except `gl126.cpp` (the v7 divergence only: the `exposure_lperiod` assignment and the comment above it) |
 
-Not run for v12: the full replay of the upstream `make-dist` and compile
-jobs (only the genesys backend was built with clang), `make distcheck`,
-`tstbackend` (any level) and any fork pipeline (v12 is not pushed). The
-non-GL126 parts of `sane/gl126-integration.patch` were not re-applied:
-commit 12 changes only `gl126_tables.cpp`. `scanimage` against a v12 build
-was run in Test 128 only (see the hardware evidence above).
+Not run for v13: the upstream `genesys_unit_tests`, `tools/style-check.sh`,
+the clang build, `make distcheck`, `tstbackend` (any level), `scanimage`
+and any fork pipeline. v12's export ran the unit tests, the style check and
+the clang build.
 
 ## What was pushed, and from where
 
-v12 has not been pushed anywhere. It exists as the local branch
-`wp3-gl126-submission-v12` in the `sane-wp3-v12` worktree of the
+v13 has not been pushed anywhere (nor was v12). It exists as the local
+branch `wp3-gl126-submission-v13` in the `sane-wp3-v13` worktree of the
 sane-backends clone and as this package. The push to the merge request is
 the owner's step; it is a fast-forward of v10.
 
@@ -397,7 +414,7 @@ worktree to his fork's branch `wp3-gl126-submission-v5`
 (`--force-with-lease`, `94628f3f2..18bea9b32`, a fast-forward since v9
 descends from v8). The merge request picked the new head up by itself and
 the fork pipeline passed (8/8). The v9 package was the same seven
-commits; v10, v11 and v12 keep them as their first seven.
+commits; v10 to v13 keep them as their first seven.
 
 v8 was pushed on 2026-10-16 by the owner, by hand, from the
 `sane-wp3-v8` worktree to his fork's branch `wp3-gl126-submission-v5`

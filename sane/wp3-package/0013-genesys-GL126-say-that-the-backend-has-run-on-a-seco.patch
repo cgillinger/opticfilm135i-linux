@@ -1,0 +1,51 @@
+From 0506bf62422d4b75aada2b87a7578597d5956a8c Mon Sep 17 00:00:00 2001
+From: Christian Gillinger <christian.gillinger@gmail.com>
+Date: Thu, 24 Dec 2026 14:36:41 +0100
+Subject: [PATCH 13/13] genesys: GL126, say that the backend has run on a
+ second unit
+
+The .desc comment said the backend was developed and tested on a single
+unit. It was developed on one, and has since also run on one other user's
+unit. Say so, and drop the statement in a gl126.cpp comment that only one
+unit exists.
+
+Comments and description text only; no code changes.
+---
+ backend/genesys/gl126.cpp     | 7 +++----
+ doc/descriptions/genesys.desc | 2 +-
+ 2 files changed, 4 insertions(+), 5 deletions(-)
+
+diff --git a/backend/genesys/gl126.cpp b/backend/genesys/gl126.cpp
+index 7f314c3b7..9a2c80cd0 100644
+--- a/backend/genesys/gl126.cpp
++++ b/backend/genesys/gl126.cpp
+@@ -57,10 +57,9 @@ namespace {
+     This is the C++ side of the driver's own safety model and must stay
+     equivalent to it: reg 0x01 is read first, and unless it reads 0x22
+     (idle, homed) or 0x00 (cold, never homed) the call fails having
+-    written nothing. There is exactly one unit in existence and no
+-    automatic recovery is attempted: a refusal means the operator
+-    power-cycles, not that the backend retries or homes to "fix" the
+-    state.
++    written nothing. No automatic recovery is attempted: a refusal
++    means the operator power-cycles, not that the backend retries or
++    homes to "fix" the state.
+ 
+     Called before the first write of any hook that writes. Returns the
+     value read so the caller can tell the cold state (0x00) from the
+diff --git a/doc/descriptions/genesys.desc b/doc/descriptions/genesys.desc
+index 236280577..6a7b1d75f 100644
+--- a/doc/descriptions/genesys.desc
++++ b/doc/descriptions/genesys.desc
+@@ -21,7 +21,7 @@
+ :interface "USB"
+ :usbid "0x07b3" "0x1436"
+ :status :basic
+-:comment "GL126. 35mm film scanner: one frame of the strip per scan, selected by the 'frame' option (1-6); the magazine is loaded and ejected with the 'load-film' and 'eject-film' options. 600/1200/2400/3600/7200 dpi and an infrared pass. Experimental: developed and tested on a single unit."
++:comment "GL126. 35mm film scanner: one frame of the strip per scan, selected by the 'frame' option (1-6); the magazine is loaded and ejected with the 'load-film' and 'eject-film' options. 600/1200/2400/3600/7200 dpi and an infrared pass. Experimental: developed on a single unit; also run on one other user's unit."
+ 
+ :model "OpticFilm 7200"
+ :interface "USB"
+-- 
+2.56.1
+

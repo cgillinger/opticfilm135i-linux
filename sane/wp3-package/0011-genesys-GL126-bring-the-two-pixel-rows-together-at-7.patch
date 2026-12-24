@@ -1,7 +1,7 @@
 From 06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c Mon Sep 17 00:00:00 2001
 From: Christian Gillinger <christian.gillinger@gmail.com>
 Date: Wed, 23 Dec 2026 21:52:19 +0100
-Subject: [PATCH 11/12] genesys: GL126, bring the two pixel rows together at
+Subject: [PATCH 11/13] genesys: GL126, bring the two pixel rows together at
  7200 dpi
 
 At 7200 dpi the sensor delivers two rows of 3600 dpi pixels in each line,
