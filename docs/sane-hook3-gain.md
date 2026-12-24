@@ -32,7 +32,7 @@ In the Python driver, after the dark bracket, `_scan_plain()` runs:
 
 | Step | Python | Wire content | Transfers |
 |---|---|---|---|
-| G1 | `CAL_WHITE` (72 ops) | AFE 5/6/7 = 0x018f / 0x0171 / 0x0183 (§2); 3 × 0xd0–0xd2; the 25 motor-slope pairs 0xe0–0xf8 (13 transfers); the 32-pair exposure/sensor batch (0x01 = 0x02, 0x04 = 0x42, 0x05 = 0x40, 0x2c/0x2d = 0x04b0, 0x02 = 0x00, …); 0x29–0x2b; AFE 2/3/4 = 0 (gain 0); 0x0d = 07, 07; 0x01 = 0x03; 0x0f = 0x01; **wait W1**; read 0x102–0x105; descriptor 31104 B; bulk IN 16384 + 14336 + 384; bulk-done; 0x01 = 0x02; read 0x100/0x101 | 30 writes, 3 bulk IN |
+| G1 | `CAL_WHITE` (72 ops) | AFE 5/6/7 = 0x018f / 0x0171 / 0x0183 (§2); 3 × 0xd0–0xd2; the 25 registers 0xe0–0xf8 (0xe0–0xf7: line-buffer address ranges; 13 transfers); the 32-pair exposure/sensor batch (0x01 = 0x02, 0x04 = 0x42, 0x05 = 0x40, 0x2c/0x2d = 0x04b0, 0x02 = 0x00, …); 0x29–0x2b; AFE 2/3/4 = 0 (gain 0); 0x0d = 07, 07; 0x01 = 0x03; 0x0f = 0x01; **wait W1**; read 0x102–0x105; descriptor 31104 B; bulk IN 16384 + 14336 + 384; bulk-done; 0x01 = 0x02; read 0x100/0x101 | 30 writes, 3 bulk IN |
 | G2 | `_gain_with_warmup()` | pure computation + retry policy (§4) — repeats G1 while the lamp is not ready | 0 or n × G1 |
 | G3 | `CAL_GAIN_CHECK_A` (37 ops) | AFE 2/3/4 = **computed gain codes** (injections `gain_r/g/b`, op 0/2/4 byte 5); regs 0x82–0x87 = 00 00 23 00 02 23; AFE 5/6/7 = 0x0080; 0x0d = 07 ×3; 0x01 = 0x03; 0x0f = 0x01; W1; counters; descriptor 3072; bulk IN 3072; bulk-done; 0x01 = 0x02; reads | 14 writes, 1 bulk IN |
 | G4 | `CAL_GAIN_CHECK_B` (29 ops) | AFE 5/6/7 = 0x00ff, otherwise as G3 | 10 writes, 1 bulk IN |
@@ -43,8 +43,7 @@ values); the vendor does the same reads, so they are replayed for
 fidelity. The hook logs their means as free evidence.
 
 None of the four steps writes a motor mode or FEEDL that moves the
-transport (G1 writes 0x02 = 0x00), and the settled status after each
-execute pulse has MOTMFLG clear: sensor-only exposures, like the dark
+transport (G1 writes 0x02 = 0x00): sensor-only exposures, like the dark
 phases. The exit rule after the hardware run is therefore the same as
 hook 2's (§7).
 

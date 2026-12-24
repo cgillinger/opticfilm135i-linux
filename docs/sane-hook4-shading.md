@@ -35,16 +35,15 @@ After the gain checks, `_scan_plain()` runs:
 
 | Step | Python | Wire content | Transfers |
 |---|---|---|---|
-| H1 | `CAL_SHADING_MEASURE` (450 ops), the **dark** 128-line measurement | AFE 5/6/7 = 0x011a / 0x0120 / 0x011d (§2); 0x03 = 0x20; 3 × 0xd0–0xd2; the 25 slope pairs (13 transfers); the 32-pair exposure batch (0x01 = 0x02, 0x02 = 0x00, 0x80–0x87 …); 0x28–0x2b; **AFE 5/6/7 = the computed offset codes** (injections `offset_{r,g,b}_{hi,lo}`, ops 45/47/49 bytes 3/5); 0x01 = 0x03; 0x0f = 0x01; **W1**; counters; descriptor 2,889,216 B; **383 bulk INs** (16384 / 5632 or 6144 / 512 pattern); bulk-done; 0x01 = 0x02; **W2** (poll reg 0x100 → 0xf0); read 0x101 | 29 writes, 383 bulk IN |
+| H1 | `CAL_SHADING_MEASURE` (450 ops), the **dark** 128-line measurement | AFE 5/6/7 = 0x011a / 0x0120 / 0x011d (§2); 0x03 = 0x20; 3 × 0xd0–0xd2; the 25 registers 0xe0–0xf8 (13 transfers); the 32-pair exposure batch (0x01 = 0x02, 0x02 = 0x00, 0x80–0x87 …); 0x28–0x2b; **AFE 5/6/7 = the computed offset codes** (injections `offset_{r,g,b}_{hi,lo}`, ops 45/47/49 bytes 3/5); 0x01 = 0x03; 0x0f = 0x01; **W1**; counters; descriptor 2,889,216 B; **383 bulk INs** (16384 / 5632 or 6144 / 512 pattern); bulk-done; 0x01 = 0x02; **W2** (poll reg 0x100 → 0xf0); read 0x101 | 29 writes, 383 bulk IN |
 | H2 | `shading_table(meas)` | per-pixel mean over the 128 lines → u16 offsets, gain 0x4000, packed (§4) | 0 |
 | H3 | `CAL_SHADING_UPLOAD` (6 ops) | descriptor wIndex **1**, addr 0x10014000, len 45856; ack; **4 bulk OUTs** 16384 + 16384 + 12800 + 512 (= 46080, the payload zero-padded to the captured chunk shape) | 1 write, 4 bulk OUT |
-| H4 | `CAL_SHADING_VERIFY` ops 0–444, the **white** 128-line measurement | bulk-done (of H3's upload; the capture's phase boundary splits the transfer); 0x03 = 0x30; AFE 5/6/7 = 0x0101 / 0x0005 / 0x0001 (§2); slope pairs; the exposure batch with 0x01 = 0x22, line count 0x25–0x27 = 128, 0x3d–0x3f = 1; 0x01 = 0x23; 0x0f = 0x01; W1; counters; descriptor 2,889,216 B; 383 bulk INs; bulk-done; 0x01 = 0x22; read 0x100 / 0x101 | 26 writes, 383 bulk IN |
+| H4 | `CAL_SHADING_VERIFY` ops 0–444, the **white** 128-line measurement | bulk-done (of H3's upload; the capture's phase boundary splits the transfer); 0x03 = 0x30; AFE 5/6/7 = 0x0101 / 0x0005 / 0x0001 (§2); registers 0xe0–0xf8; the exposure batch with 0x01 = 0x22, line count 0x25–0x27 = 128, 0x3d–0x3f = 1; 0x01 = 0x23; 0x0f = 0x01; W1; counters; descriptor 2,889,216 B; 383 bulk INs; bulk-done; 0x01 = 0x22; read 0x100 / 0x101 | 26 writes, 383 bulk IN |
 | H5 | `shading_table2(white, dark)` | same offsets, gain = T·0x4000 / (white − offset) per channel, T = (81752, 83490, 87083) | 0 |
 | H6 | `CAL_SHADING_VERIFY` ops 445–454 (`split_at` = 445) | descriptor wIndex 1, 0x10014000, 45856; ack; 4 bulk OUTs; bulk-done; reads 0x101 / 0x100 / 0x101 | 1 write, 4 bulk OUT |
 
 Neither measurement moves the transport: motor mode 0x02 = 0x00 in
-H1's batch, no FEEDL/mode change in H4's, MOTMFLG clear in the settled
-status (0xa9 / 0xad). They are 128 exposures of the same line — which
+H1's batch, no FEEDL/mode change in H4's. They are 128 exposures of the same line — which
 is why the per-pixel mean is the table. The exit rule after the
 hardware run is the one of hooks 2–3 (§7).
 

@@ -298,9 +298,13 @@ The archive holds:
 - `run-NN-<gate>-f<N>.diag.json`: the sidecar of each scan.
 - `doctor-before.json`, `doctor-after.json`, `plan.txt`.
 
-There are no images and no `.cal.npz` unless `--include-images` was given. Paths are
-relative to the result directory, and your home directory is replaced by
-`~`. The doctor reports contain the USB ids, the kernel version and the
+There are no images and no `.cal.npz` unless `--include-images` was given. In the
+text files of the archive, paths are relative to the result directory, your
+home directory is replaced by `~` and your user name elsewhere in a path by
+`<user>`; the archive entries carry no file owner names. This applies to the
+archive only: what the tool and the driver print in your terminal can show full
+paths, so attach the archive rather than pasting the terminal. The doctor
+reports contain the USB ids, the kernel version and the
 Python version; look through them if that matters to you.
 
 ## 7. What we do with it

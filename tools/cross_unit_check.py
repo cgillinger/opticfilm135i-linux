@@ -31,6 +31,7 @@ import fnmatch
 import json
 import os
 import platform
+import re
 import shlex
 import subprocess
 import sys
@@ -333,12 +334,25 @@ def build_plan(out: Path, sequence: list, dpi: int, frame: int) -> list:
     return plan
 
 
+def home_dir() -> str:
+    return str(Path.home())
+
+
 def scrub(text: str, out: Path) -> str:
-    """Remove personal paths: the output dir becomes relative, the home dir '~'."""
+    """Remove personal paths: the output dir becomes relative, the home dir
+    '~', and the user name as a directory further down a path (a mount point
+    under /run/media, say) '<user>'."""
     text = text.replace(str(out) + os.sep, "").replace(str(out), ".")
-    home = str(Path.home())
-    if home and home != os.sep:
-        text = text.replace(home, "~")
+    home = home_dir()
+    if not home or home == os.sep:
+        return text
+    # A symlinked home (/home -> /var/home) shows up in either spelling.
+    for h in sorted({home, os.path.realpath(home)}, key=len, reverse=True):
+        text = text.replace(h, "~")
+    user = os.path.basename(home.rstrip(os.sep))
+    if user and user != "root":
+        # Only after a parent directory, so that e.g. /dev/... stays as is.
+        text = re.sub(r"(?<=[\w.-]/)" + re.escape(user) + r"(?![\w.-])", "<user>", text)
     return text
 
 
@@ -554,6 +568,35 @@ def check_out_dir(out: Path) -> None:
         raise SystemExit(f"error: --out {out} exists and is not empty")
 
 
+def redact_files(out: Path) -> None:
+    """The output boundary: scrub every text file that can go into the
+    archive, whoever wrote it (the doctor reports are written by the driver).
+    JSON is scrubbed value by value, so that escaped characters in a path do
+    not hide it."""
+    for p in sorted(out.iterdir()):
+        if not _packable(p):
+            continue
+        text = p.read_text(errors="replace")
+        try:
+            data = json.loads(text) if p.suffix == ".json" else None
+        except ValueError:
+            data = None
+        if data is None:
+            new = scrub(text, out)
+        else:
+            clean = _relativize(data, out)
+            new = text if clean == data else json.dumps(clean, indent=2) + "\n"
+        if new != text:
+            p.write_text(new)
+
+
+def _no_owner(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    """A tar header carries the file owner's user and group name."""
+    info.uid = info.gid = 0
+    info.uname = info.gname = ""
+    return info
+
+
 def pack(out: Path, include_all: bool = False) -> Path:
     """Tarball next to `out`. Without include_all only allowlisted regular
     files are added; the result is then re-read and every member checked, and
@@ -561,11 +604,11 @@ def pack(out: Path, include_all: bool = False) -> Path:
     tar = out.parent / (out.name + ".tar.gz")
     with tarfile.open(tar, "w:gz") as t:
         if include_all:
-            t.add(out, arcname=out.name)
+            t.add(out, arcname=out.name, filter=_no_owner)
         else:
             for p in sorted(out.iterdir()):
                 if _packable(p):
-                    t.add(p, arcname=f"{out.name}/{p.name}")
+                    t.add(p, arcname=f"{out.name}/{p.name}", filter=_no_owner)
     if not include_all:
         verify_tar(tar, out.name)
     return tar
@@ -742,6 +785,7 @@ def main(argv: list | None = None) -> int:
     if not args.include_images:
         remove_unlisted(out)
     try:
+        redact_files(out)
         tar = pack(out, include_all=args.include_images)
     except SystemExit as e:
         print(e, file=sys.stderr)
