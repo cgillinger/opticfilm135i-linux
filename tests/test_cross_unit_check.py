@@ -214,6 +214,41 @@ def test_images_deleted_unless_included(tmp_path, monkeypatch):
             assert len([n for n in t.getnames() if n.endswith(".npz")]) == 4
 
 
+def test_archive_carries_no_user_name_or_home_path(tmp_path, monkeypatch):
+    # The home directory is a symlink, so paths show up in two spellings.
+    real = tmp_path / "var" / "zelda"
+    real.mkdir(parents=True)
+    home = tmp_path / "zelda"
+    home.symlink_to(real)
+    monkeypatch.setattr(xu, "home_dir", lambda: str(home))
+    leak = f"{home}/a.py {real}/b.py /run/media/zelda/stick/c.py /dev/bus/usb"
+
+    class Leaky(Fake):
+        def __call__(self, argv):
+            rc, _ = Fake.__call__(self, argv)
+            if "doctor" in argv:          # the driver writes this file itself
+                pathlib.Path(argv[-1]).write_text(json.dumps({"usb": {"error": leak}}))
+            elif "scan" in argv and self.scans == 2:
+                raise OSError(leak)
+            return rc, leak + "\n"
+
+    for i, extra in enumerate(([], ["--include-images"])):
+        rc, out = _run(tmp_path / str(i), monkeypatch, Leaky(), *extra)
+        assert rc == 1
+        with tarfile.open(out.parent / "xu.tar.gz") as t:
+            members = t.getmembers()
+            assert all(m.uname == "" and m.gname == "" and m.uid == 0 and m.gid == 0
+                       for m in members)
+            texts = {m.name: t.extractfile(m).read().decode() for m in members
+                     if m.isfile() and xu.is_allowed(m.name.split("/", 1)[-1])}
+        assert {"xu/summary.json", "xu/report.md", "xu/log.txt",
+                "xu/doctor-before.json"} <= set(texts)
+        for name, text in texts.items():
+            assert "zelda" not in text, name
+        for name in ("xu/summary.json", "xu/report.md", "xu/log.txt", "xu/doctor-before.json"):
+            assert "~/a.py ~/b.py /run/media/<user>/stick/c.py /dev/bus/usb" in texts[name], name
+
+
 def test_sidecars_are_found_and_lifted(tmp_path, monkeypatch):
     (rc, out), printed = _quiet(lambda: _run(tmp_path, monkeypatch, Fake()))
     s = json.loads((out / "summary.json").read_text())
