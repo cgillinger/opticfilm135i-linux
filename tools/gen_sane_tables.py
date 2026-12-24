@@ -172,7 +172,10 @@ WV_STATUS = 0x008E          # register read / ack read / bulk-done read
 WI_ACK = 0x0020             # ack read after a write -> must be 0x55
 WI_BULK_DONE = 0x0018       # read after a bulk transfer -> logged only
 WV_EXT_STATUS = 0x018E      # extended register read (0x100-0x105)
-WI_DATAENB = 0x0122         # reg 0x101: bit 0x01 = data ready
+# reg 0x101: bit 0x01 = motor moving (docs/protocol-notes.md, "Reg 0x101 bit
+# map"). The names WI_DATAENB and PollDataReady date from when it was read as
+# "data ready".
+WI_DATAENB = 0x0122
 WI_REG100 = 0x0022          # reg 0x100: W2, docs/sane-hook4-shading.md section 3
 
 # Phases that get an op program: hook 2's whole scope (docs/sane-hook2-
@@ -949,8 +952,8 @@ def build_park_program(phase) -> list[OpEntry]:
 # device.py/usbio.py wire constants the two hand-built magazine programs
 # need. Kept here, next to the code that emits them, rather than in the
 # C++: Python is the authority for every magazine transfer.
-_WV_AFE = 0x008B          # AFE/EEPROM control writes (usbio.end_access 0x8b)
-_WV_CHIP = 0x008A         # chip id / EEPROM reads
+_WV_AFE = 0x008B          # AFE/serial flash control writes (usbio.end_access 0x8b)
+_WV_CHIP = 0x008A         # chip id / serial flash reads
 _WV_END_ACCESS = 0x008C   # usbio.end_access default
 _WI_CHIP = 0x26FE
 _REG_WRITE_CHUNK = 64     # usbio._WRITE_CHUNK: 64 B = 32 (reg, val) pairs
@@ -1043,7 +1046,7 @@ def _buf_write(entries: list[OpEntry], addr: int, payload: bytes) -> None:
 def _cold_table_and_afe(entries: list[OpEntry]) -> None:
     """device.py Scanner._cold_write_table_and_afe(), transfer for
     transfer: the cold register table, the two end-of-access acks, the
-    AFE access enable, the EEPROM read sequence (logged, not consumed),
+    AFE access enable, the serial flash read sequence (logged, not consumed),
     the AFE reset and the AFE base values."""
     _write_regs(entries, tables_base.COLD_INIT_PAIRS)
     _end_access(entries, _WV_END_ACCESS, 16)
@@ -1140,7 +1143,7 @@ def build_cold_init_program() -> list[OpEntry]:
         constant 0x55 ack;
       * the closing settle wait is two best-effort polls (reg 0x35, then
         reg 0x32) instead of one loop reading both;
-      * the chip id and the two EEPROM reads are logged reads whose
+      * the chip id and the two serial flash reads are logged reads whose
         replies nothing consumes -- exactly what the driver does with
         them (it logs them and moves on).
 

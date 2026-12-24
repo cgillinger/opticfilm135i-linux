@@ -39,7 +39,7 @@ hook (not brought up) takes over.
 | S0 | start-state check | read reg 0x01, accept 0x22 only (see §4) | 1 |
 | S1 | `initialize()`, once per session | BASE_INIT (116 pairs, 4 batches of ≤32) + 8 AFE triples (0x51/0x5d/0x5e) | 12 writes, no ack reads (verified Test 43) |
 | S2 | `PREP` phase (39 ops) | sensor reads, one 0x32 write-back, two 0x8c writes, 0x03 = 0x20/0x30, 0x31 write-back, two 0x8c writes | 12 writes + reads/polls |
-| S3 | `AFE_BASE` phase (71 ops) | 4 batches of the per-scan register table (121 pairs), 8 AFE triples, 0x32 = 0x95, 3 × 0xd0–0xd2, 25 motor-slope pairs 0xe0–0xf8 in 13 transfers, the exposure/lamp batch (0x03 = 0x30, 0x2c/0x2d = 0x04b0, …), 0x27–0x2b, AFE 2/3/4 = 0 (gain 0) | 34 writes + reads/polls |
+| S3 | `AFE_BASE` phase (71 ops) | 4 batches of the per-scan register table (121 pairs), 8 AFE triples, 0x32 = 0x95, 3 × 0xd0–0xd2, 25 registers 0xe0–0xf8 (0xe0–0xf7: line-buffer address ranges) in 13 transfers, the exposure/lamp batch (0x03 = 0x30, 0x2c/0x2d = 0x04b0, …), 0x27–0x2b, AFE 2/3/4 = 0 (gain 0) | 34 writes + reads/polls |
 | S4 | `CAL_DARK_A` (29 ops) | AFE 5/6/7 = 0x0080; 0x0d = 05, 05, 07; 0x01 = 0x03; 0x0f = 0x01 (execute); **wait W1**; read 0x102–0x105; buffer read 3072 B; 0x01 = 0x02; read 0x100/0x101 | 10 writes (9 register, 1 descriptor), 1 bulk IN |
 | S5 | `CAL_DARK_B` (29 ops) | same with AFE 5/6/7 = 0x00ff and 0x0d = 07, 07, 07 | 10 writes, 1 bulk IN |
 | S6 | `offset_codes(dark_a, dark_b)` | pure computation, §5 | 0 |

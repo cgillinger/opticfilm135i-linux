@@ -655,6 +655,15 @@ day. Two edits; everything else stays.
 
 ## 7b. Merge request description edits for v13 (ready to paste, owner posts)
 
+**Note, 2026-12-24:** the owner updated the merge request description with
+the v13 paragraph. The testing paragraph posted is not the replacement
+drafted below: it keeps the description's existing first sentence ("the
+backend was brought up on one unit over an extended period; since revision v9
+it has also run on a second unit") with two changes: ", and there is one
+unit" is removed, and the last sentence now ends "…the most important is
+that cross-unit verification is limited to that one further unit." The GitLab
+pipeline for v13 passed.
+
 Prepared 2026-12-24, to go with the push of v13, which carries the three
 commits made since v10. One addition and one replaced paragraph;
 everything else stays. The description on GitLab was last edited by the

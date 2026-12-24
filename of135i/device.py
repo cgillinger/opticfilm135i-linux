@@ -981,11 +981,13 @@ class Scanner:
                 time.sleep(0.004)
                 continue
             # Extended status word at wIndex 0x0122 (reg 0x101 in the high
-            # byte): bit 0x01 is DATAENB, data ready. Where the capture
-            # settled with that bit set (ad55, bd55, a955: the calibration
-            # read-back sites), the live word's data-ready bit is what the
-            # following bulk read depends on, not the state class. The SANE
-            # backend polls exactly this bit at these sites (PollDataReady,
+            # byte): bit 0x01 is MOTORENB, motor moving (not "data ready";
+            # docs/protocol-notes.md, "Reg 0x101 bit map"; the code's
+            # DATAENB names are kept). Where the capture settled with that
+            # bit set (ad55, bd55, a955: the calibration read-back sites),
+            # this bit of the live word is what ends the poll, not the state
+            # class. The SANE backend polls exactly this bit at these sites
+            # (PollDataReady,
             # hardware-verified since Test 48); production telemetry
             # (docs/production-telemetry-2026-10.md section 2.3) showed the
             # driver instead timing out on 9c55-versus-ad55/bd55 in 93 % of
@@ -1411,7 +1413,7 @@ class Scanner:
         ``prep=False``: the vendor's device-open state for the magazine
         flow -- replays tables_load.OPEN (clean-load capture ops 37-88:
         chip-id ack, the app-start register table with the LOADER motor
-        profile, acks, AFE enable, EEPROM reads, AFE reset, AFE base
+        profile, acks, AFE enable, serial flash reads, AFE reset, AFE base
         values) verbatim instead of BASE_INIT_PAIRS + AFE values, after
         cold_init() if the scanner is cold. BASE_INIT_PAIRS carries the
         scan motor profile (0x7e/0x7f) and the jog's first move takes
@@ -1466,8 +1468,8 @@ class Scanner:
         protocol-notes.md). This reproduces the vendor's own recovery
         from that state: a GL chip handshake, the cold-start register
         table (COLD_INIT_PAIRS -- the loader motor speed profile,
-        not the scan one), an AFE bring-up (access enable, EEPROM
-        read, reset, base values), an interrupt/sensor toggle, and
+        not the scan one), an AFE bring-up (access enable, serial
+        flash read, reset, base values), an interrupt/sensor toggle, and
         three rounds of loader homing moves (3 moves each), with the
         register table + AFE sequence rewritten between rounds.
 
@@ -1565,8 +1567,8 @@ class Scanner:
 
     def _cold_write_table_and_afe(self) -> None:
         """Steps 3-7 of cold_init(): the cold register table, end-of-
-        access acks, AFE access enable + EEPROM read (logged only, not
-        yet consumed), AFE reset, and AFE base values. Re-run between
+        access acks, AFE access enable + serial flash read (logged only,
+        not yet consumed), AFE reset, and AFE base values. Re-run between
         each of the three homing rounds in cold_init()'s step 9, per
         the capture."""
         self.io.write_regs(tables_base.COLD_INIT_PAIRS)
@@ -1579,7 +1581,8 @@ class Scanner:
         self.io.write_regs([(0x13, 0x0F)])
         self.io.write_regs([(0x0B, 0x6C)])
 
-        # EEPROM read sequence -- logged for now, not yet used.
+        # Serial flash read sequence -- logged for now, not yet used (the
+        # log line calls it "EEPROM data").
         self.io.end_access(0x8B, 7)
         self.io.dev.ctrl_transfer(0x40, 0x04, 0x008B, 0x0009, bytes(4))
         eeprom1 = bytes(self.io.dev.ctrl_transfer(0xC0, 0x04, 0x008A, 0x0010, 3))
@@ -2423,11 +2426,12 @@ class Scanner:
         docs/protocol-notes.md's pass 14 addendum 3 for exactly which ops
         this is and isn't): a lamp toggle, a fixed register rewrite of
         unknown meaning kept verbatim, then the three AFE gain-code
-        writes patched with the cached codes, then the same exposure
-        block CAL_SHADING_MEASURE/CAL_SHADING_VERIFY already carry. No
-        offset rewrite -- the capture this was decoded from does not
-        have one; the uploaded shading table is what the vendor's own
-        capture shows surviving PARK in scanner RAM.
+        writes patched with the cached codes, then the same register
+        block 0xd0-0xf8 CAL_SHADING_MEASURE/CAL_SHADING_VERIFY already
+        carry. The offset registers (AFE 5/6/7) are written too, but with
+        the captured constants 0x0001/0x0005/0x0000, not with the cached
+        offset codes, which are never sent. The uploaded shading table is
+        what the vendor's own capture shows surviving PARK in scanner RAM.
         """
         self._run_phase(
             tables.CAL_REWRITE,

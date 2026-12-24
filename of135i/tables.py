@@ -2151,25 +2151,23 @@ PHASES.append(PARK)
 #      pattern as CAL_GAIN_CHECK_A's gain_r/g/b injection points above.
 #      THESE are frame 3's real AFE gain codes (0x2e/0x22/0x29 in the
 #      reference capture) and are this phase's only injection points.
-#   4. reg 0x0a=0x48, then the exposure block (regs 0xd0-0xf8),
+#   4. reg 0x0a=0x48, then the register block 0xd0-0xf8,
 #      byte-for-byte identical to this table's own copy of the same
 #      block in CAL_SHADING_MEASURE/CAL_SHADING_VERIFY.
 #   5. one status-word read (wValue 0x018e) -- informational, matching
 #      what precedes POSITION elsewhere in this table.
 #
-# No matching per-frame OFFSET rewrite exists anywhere in this range:
-# the register pattern the full calibration uses for offset (same
-# 0x51 channels 5/6/7, but bank 0x5d=0x01, 16-bit hi/lo --
-# CAL_SHADING_MEASURE's offset_r/g/b_hi/lo injections) is never written
-# between re-init and POSITION on the skipped frame. Neither gain nor
-# offset registers are ever written by POSITION or SCAN (checked
-# against both tables' full op lists), so this rewrite is what actually
-# restores the AFE gain state that lives in the SAME registers the
-# re-init's own exposure defaults (0x1c on channels 2/3/4) just
-# overwrote -- it is not cosmetic, and it is why a skipped-calibration
-# frame still needs it. The shading table itself -- which the vendor
-# capture shows surviving PARK in scanner RAM (pass 14) -- is presumably
-# what carries the calibrated offset forward instead of a register;
+# The offset registers ARE written by this phase, though not with the
+# calibrated codes. A channel write is 0x51 = register, 0x5d = the value's
+# high byte, 0x5e = its low byte (CAL_SHADING_MEASURE's offset_r/g/b_hi/lo
+# injections sit on 0x5d/0x5e). Step 2 above therefore writes the captured
+# constants 0x0001/0x0005/0x0000 to registers 5/6/7. The cached offset
+# codes are logged and recorded in the diagnostics, never sent. Neither
+# gain nor offset registers are written by POSITION or SCAN (checked
+# against both tables' full op lists), so step 3 is what restores the
+# cached gain codes after the re-init. The shading table itself -- which
+# the vendor capture shows surviving PARK in scanner RAM (pass 14) -- is
+# presumably what carries the calibrated offset forward;
 # device.py's Scanner._calibration_rewrite() docstring has the same
 # note next to the code that relies on it.
 _CAL_REWRITE_INJECTIONS = {
