@@ -1157,6 +1157,7 @@ FrameGeometry frame_geometry(const Profile& profile, unsigned frame, HolderKind 
     g.image_lines = g.dual ? fg.read_lines / 2 : fg.read_lines;
     g.chunk_len = profile.chunk_len;
     g.shift_lines = 24 * profile.dpi / 3600;
+    g.stagger_lines = profile.dpi == 7200 ? kRowStaggerLines : 0;
     g.delivered_lines = fg.delivered_lines;   // from the ledger, not image_lines - shift
     g.chunk_count = fg.chunks;                // from the ledger, not recomputed from bytes
 
@@ -1173,6 +1174,9 @@ FrameGeometry frame_geometry(const Profile& profile, unsigned frame, HolderKind 
             << " (frames[]/slides[] wiring or table generation is wrong). Nothing was written.";
         throw std::invalid_argument(oss.str());
     }
+    // The ledger counts the lines left after the colour shift. Bringing the
+    // two pixel rows together takes the last few of those as well.
+    g.delivered_lines -= g.stagger_lines;
     // The delivered width is a host-side down-scale of the raw sensor width
     // (only dpi2400 differs from width); a zero or an up-scale would mean the
     // generated table is wrong. Pure computation, before any use.

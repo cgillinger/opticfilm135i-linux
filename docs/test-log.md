@@ -9380,3 +9380,157 @@ old file was most likely written by a different build.
 Verdict: the backend's slide path (issue #70, v10 item 4) has run on
 both units at 600 dpi, openings 1 and 4. Not run: openings 2–3, the
 other dual profiles.
+
+## 2026-12-24 — Test 127: the SANE backend at 7200 dpi with the pixel-row correction (v11) on hardware (owner's unit) — `scanimage`, load, frame 1 at 7200 dpi Color, eject: 10512 x 10660 px, 1 351 254 528 raw bytes, no poll timeouts, even and odd columns in register (lag 0 in R, G and B); first attempt killed by the kernel while reading a calibration cache file from another build, before any device I/O
+
+Owner's unit, a 135 colour negative strip in the strip holder. Backend:
+sane-backends worktree `wp3-gl126-submission-v11` (`06c90d3ac`, v10 plus
+"genesys: GL126, bring the two pixel rows together at 7200 dpi"), NOT
+installed: run through `LD_LIBRARY_PATH` pointing at its
+`backend/.libs`, with `SANE_DEBUG_GENESYS=4`. `SANE_DEBUG_DLL=3` and
+`LD_DEBUG=libs` confirmed before the run that `scanimage` loads that
+`libsane-genesys.so.1` and not the installed one. The device was named
+with `-d genesys:libusb:001:007` (a webcam is listed first on this
+host). Scanner cold (`reg 0x01 = 0x00`), magazine loose in the well.
+
+**First attempt, a false start.** `scanimage --frame 1 --resolution 7200
+--mode Color --format tiff` logged nothing after `sane_start_impl:
+Calibration filename set to` and was killed by the kernel's OOM killer
+104 s later with 58 GB resident. No scan I/O had happened: the driver's
+`status` read `reg 0x01 = 0x22` afterwards and the magazine was still
+loaded. Cause: `~/.sane/plustek-opticfilm-135i.cal`, written on
+2026-11-09 (Test 125) by the installed build, which sits on
+sane-backends `1d47d7c`. Upstream serialized one more field in the
+cache's `SetupParams` (`exposure_lperiod`, added in `879693668`) between
+January and October 2026 and reverted it in `675c285e0` without a change
+of `CALIBRATION_VERSION` (32 in both). `1d47d7c` is inside that window,
+v10 and v11 are after it, so they read the old file one field out of
+step. No tagged upstream release contains the field. Reproduced without
+hardware: the test-mode probe at 7200 dpi with a copy of the file and a
+6 GB address-space limit logs `could not allocate memory:
+std::bad_alloc` from `read_calibration`, caught in `sane_start`; without
+a limit the allocation is what the kernel killed. The same class of
+event as the caught `Incorrect std::array size to deserialize` in the
+external report of 2026-11-15, with a worse outcome. Not specific to
+v11 or to 7200 dpi: any build after the revert reading a file from a
+build inside the window. The file was moved aside (kept with the test
+data), and the file v11 wrote after the run was moved aside too, since
+the installed build would read that one out of step in turn.
+
+**The run.**
+
+| step | command | result |
+|---|---|---|
+| load | `scanimage -n --load-film` | cold start, jog, `unknown -> released`; magazine out and in, edge seen after ~4.1 s, `released -> loaded` (`reg 0x101 = 0xdc`) |
+| frame 1 | `scanimage --frame 1 --resolution 7200 --mode Color --format tiff` | calibration 7.7 s (offset codes 0x010a/0x0109/0x010a, gain codes R 0x2b G 0x20 B 0x26 after 1 measurement); `10512 x 10660 px delivered from 21424 raw lines (the visible lines)`; `positioning to frame 1 (FEEDL 6539)`, budget 4842 ms, POSITION done in 1432 ms; scan pass 158.9 s, 1 351 254 528 raw bytes read; parked 3.8 s after the pass |
+| eject | `scanimage -n --eject-film` | eject poll 940 ms, `ejected` |
+
+FEEDL 6539 is the `dpi7200` frame 1 ledger entry; the line register
+21424 and the byte count are the ledger's. The frontend received
+10660 lines, 4 fewer than v10's 10664, the lines the correction
+consumes. No poll timeouts, no exceptions other than the known harmless
+"Cannot open calibration for writing" at `sane_close` after load and
+eject; the read-backs that differ from the capture are logged as
+before. No abnormal sound reported. The estimate for the pass was
+"a little over 4 min" (from the Python driver's run of 2026-09-10); from
+the start of calibration to parked it took 2 min 53 s.
+
+**The pixel rows.** Measured on the delivered TIFF: for 36 tiles of
+about 1040 x 1026 px per channel, the mean absolute difference between
+the even columns and the mean of their odd neighbours, with the odd
+columns displaced by -8..+8 lines. The minimum is at 0 lines in R, G
+and B (442.7 / 312.1 / 343.5 counts at 0 against 779 / 528 / 486 at
++4 and the same within 3 counts at -4). Looked at on screen at 500 %:
+the picture's edge against the holder and edges inside the picture are
+smooth; the same crop with the odd columns put back 4 lines off shows
+the comb. That comparison half is a simulation from this scan's data,
+not a v10 scan. The whole frame lies inside the delivered window.
+
+Verdict: v11's pixel-row correction is HARDWARE-VERIFIED on one unit:
+7200 dpi, strip holder, frame 1, the visible lines (`Transparency
+Adapter`). The owner looked at the comparison crops (the
+picture's edge and a dust speck, shown as positives at 500 %) and saw
+the comb in the simulated half and smooth edges in the delivered one.
+Not run: the infrared source at 7200 dpi through the same step,
+frames 2-6, the slide holder at 7200 dpi with v11.
+
+## 2026-12-24 — Test 128: the park without the two scan counter writes on hardware (owner's unit) — SANE: load, frame 1 at 3600 dpi, frame 2 at 600 dpi, eject; after a power cycle the Python driver: load, frame 1 at 3600 dpi, frame 2 at 3600 dpi with infrared, eject: every park completed and every following step worked, no poll timeouts in the scans, no difference in sound
+
+Owner's unit, a strip in the strip holder. Two halves, each on a build
+that sends neither of the two `wValue 0x8b` writes (the vendor's scan
+counter) in PARK.
+
+**SANE half.** Backend built from sane-backends worktree
+`wp3-gl126-submission-v12` (`a31a4585b`, v11 plus "genesys: GL126, do
+not write the scan counter when parking"), NOT installed: run through
+`LD_LIBRARY_PATH` with `SANE_DEBUG_GENESYS=4`; `SANE_DEBUG_DLL`
+confirmed that this library was the one loaded. The library's version
+banner reads `1.4.0.365-06c90d` (v11): the version string is from the
+build directory's configure step and was not regenerated. The library
+itself was built after the v12 commit, and the park program in the logs
+has v12's op numbering. Scanner idle-homed after the eject of Test 127
+(same power-on).
+
+| step | command | result |
+|---|---|---|
+| load | `scanimage -n --load-film`, magazine pushed in to the stop | an `ejected` mark from the earlier process applies, no jog; edge seen after ~6.5 s; `loaded` (`reg 0x101 = 0xdc`) |
+| frame 1 | 3600 dpi Color (plain profile) | `positioning to frame 1 (FEEDL 6562)`, POSITION done in 1440 ms; 120 963 348 raw bytes; park poll 3777 ms |
+| frame 2 | 600 dpi Color (dual profile) | `positioning to frame 2 (FEEDL 17272)`, POSITION done in 3588 ms; 9 786 672 raw bytes; park poll 6005 ms |
+| eject | `scanimage -n --eject-film` | eject poll 943 ms, `ejected` |
+
+No poll timeouts. The calibration cache file written by the v12 run was
+moved aside afterwards, as in Test 127.
+
+**Python half, after a power cycle.** Driver from this project's branch
+at commit `3f85b12` (the park change on top of `7983f0b`; the branch was
+later rebased onto `cf26368`, where the same park commit is `0210fc2`;
+the run did not include that merge's button decoding change), default park mode (`semantic`).
+
+| step | command | result |
+|---|---|---|
+| load | `of135i status`, `tools/load_magazine.py` | first call refused with "no magazine present in the slot (loader sensor clear)" before any write (the magazine was not yet in the well); second call: cold start, jog, reinsert, load, status `dc55` |
+| frame 1 | `of135i scan --frame 1`, plain 3600 dpi | FEEDL 6562; gain R 0x2d G 0x20 B 0x26, offsets 0x010a x3; 120 963 348 raw bytes; park 3.77 s; `poll_timeouts` 0; coverage VERIFIED, margins lead 0.571 mm, trail 0.988 mm |
+| frame 2 | `of135i scan --frame 2 --ir`, dual 3600 dpi | FEEDL 17291; gain R 0x2c G 0x21 B 0x27, offsets 0x010a/0x0109/0x010a; 332 937 216 raw bytes; park 5.82 s; `poll_timeouts` 0; coverage VERIFIED (infrared), margins lead 0.732 mm, trail 0.850 mm |
+| eject | `of135i eject` | `ejected` |
+
+In both scans' sidecars `park_waits` shows neither wait timed out and
+Wait B last read `f855`: frame 1 Wait A 0.004 s, Wait B 3.70 s; frame 2
+Wait A 0.004 s, Wait B 5.75 s. The best-effort polls before calibration
+warned and continued, as usual.
+
+**Images and sound.** Both frames of each half lie whole inside the
+delivered window (looked at on screen by the maintainer's tooling, not
+an eye acceptance by the owner). The owner listened at every pass end
+and reported no difference in sound.
+
+**What this shows and does not.** The park completes, and the next
+positioning, scan and eject work, without the two writes: in both park
+variants (with and without the `0x19` write), in the SANE backend and in
+the Python driver's `semantic` mode. Not run: the Python `verbatim` park
+mode; resolutions other than plain 3600 and dual 600 (SANE) and plain
+and dual 3600 (Python). The run cannot show anything about the counter
+itself: this unit's counter is already past the values that used to be
+replayed.
+
+## 2026-12-24 — Correction to Test 112: the measured edges do not rule out the fixed-start hypothesis
+
+Test 112 says of the measured edges: "That matches neither hypothesis
+the gate was built on (centre: start 1 227; fixed start: start 17 525)."
+That sentence is wrong as written. Recomputed from the same sweep data:
+the aperture edges repeat every 10 760 motor units, so the data cannot
+tell a read start of about 6 590 from one of about 17 350. A start at
+the fixed-start hypothesis, 17 525, predicts all eight measured edges to
+0.2–0.7 mm with no free parameter (the complete lit runs are then
+apertures 3–5, not 2–4; the finder reported the aperture identity as
+unresolved). The 6 590 figure, and with it "19 mm late" in the entry's
+heading, is therefore one of two readings.
+
+Timing (95.3 s in total against an 80 s pass) excludes a 57 mm back-step
+at scan cadence; a fast one is not excluded.
+
+Still unexplained under either reading: the displaced magazine and the
+stalled PARK. The black-and-white sweep stays withdrawn. Entries already
+written are left as they are. The question was raised by reading the
+protocol notes of
+[sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135);
+the recomputation is from this project's own data.

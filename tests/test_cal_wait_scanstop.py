@@ -116,10 +116,13 @@ def _digest(wire_log):
 # cal_buffers=_cal_buffers()) with fast_time(), taken on master 1d0091a
 # BEFORE the gate existed (scratch script, 2026-11-02). "off" must
 # reproduce them exactly; any change to the default wire fails here.
+# Retaken 2026-12-24 when PARK's two scan counter writes (wValue 0x8b)
+# stopped being sent: putting exactly those two back into each log gave
+# the 2026-11-02 digests, so nothing else on the wire moved.
 BASELINE = {
-    "plain_3600_frame1": ("e4bc3bfcaa325096a07231e3403cf6c28ddc3f256b03ecc36eb02daf234b8cd4", 9789),
-    "dual_600_frame1": ("06fc658adf2bc5d3a9c6c1203d68cb4c605c5987f1fe689c3207891c04808af9", 2069),
-    "ir_3600_frame1": ("64f24a402c88a67a3d70b71c515c745dbf128714c96a208b7e72ef7d05e75eda", 24164),
+    "plain_3600_frame1": ("04e35e928a6fed4ef9f81eb3bc7bcde2544a56e8a84bdf3a86cfcdaf1710d97e", 9787),
+    "dual_600_frame1": ("88474649ed0491dfdffc8fc2256e2575569b1bc5045f1b24b0a6936173689016", 2067),
+    "ir_3600_frame1": ("bdece1fd686c192b9bd141a3cee3dadfe99510e05d4a257faa5793fe688aab55", 24162),
 }
 
 

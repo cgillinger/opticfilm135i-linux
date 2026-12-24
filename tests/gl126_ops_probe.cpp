@@ -1218,6 +1218,7 @@ int cmd_geometry(int argc, char** argv)
     std::cout << "GEOMETRY dual=" << (g.dual ? 1 : 0) << " width=" << g.width
               << " wire_lines=" << g.wire_lines << " read_lines=" << g.read_lines
               << " image_lines=" << g.image_lines << " shift_lines=" << g.shift_lines
+              << " stagger_lines=" << g.stagger_lines
               << " delivered_lines=" << g.delivered_lines << " chunk_len=" << g.chunk_len
               << " chunk_count=" << g.chunk_count << " feedl_frame1=" << p->feedl_frame1
               << " feedl_pitch=" << p->feedl_pitch << "\n";

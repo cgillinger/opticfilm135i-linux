@@ -22,7 +22,7 @@ structure with more bulk-in ops.
 | **D. Read-modify-write** | `cr reg` immediately followed by `cw` of the same reg | PREP 2 (0x32, 0x31), PARK 8 (0x32 ×6, 0x35, ...), cold_init several | Real RMW: the vendor preserves unrelated bits. Our replay writes the *captured* value, which is only correct if the register reads the same on every unit/session. | Yes — convert to genuine RMW (`val = read(reg); write(reg, (val & ~mask) | bits)`). This is the single most important compatibility change: today a different loader/lamp bit pattern is silently overwritten. |
 | **E. Poll** | coalesced repeated `cr`, settles on a captured value | 24 total; PREP 4, cal phases 1–3 each, POSITION 1 (1.6 s), PARK 6 | Wait conditions. `_poll_one` already relaxes 0x018e polls to the state-class nibble and masks loader bits on 0x32. | Yes — as explicit `wait(reg, mask, value, timeout)` with the mask made explicit per call, not inferred. |
 | **F. Buffer descriptor + bulk** | `cw 0x82` `[addr u32][len u32]` + `bi`/`bo` chunks | 383 bi per shading phase, 7371 in SCAN; 4 bo (shading), 3 bo (slope tables) | Data transfer. | Yes — as `buf_read(addr, len)` / `buf_write(addr, data)` with the length computed from geometry (width × lines × 6), not from the capture. |
-| **G. End-access / misc control** | `cw wValue 0x8c` (wIndex 16/19), `0x8d`, `0x8b` | PREP 4, PARK 3 | GL124-family "end of buffer access" and two `0x8b` commands (`0c000100`, `e0ff`) in PARK whose meaning is unknown. | Yes, verbatim; document as constants. `0x8b` payloads stay yellow. |
+| **G. End-access / misc control** | `cw wValue 0x8c` (wIndex 16/19), `0x8d`, `0x8b` | PREP 4, PARK 3 | GL124-family "end of buffer access" and two `0x8b` commands in PARK: the vendor's scan counter in the serial flash, not constants (see the note under "Open items"). | `0x8c`/`0x8d`: yes, verbatim. The PARK `0x8b` writes: not sent. |
 | **H. Captured pacing** | `dt` sleeps above 50 ms (capped 2 s) | 18.0 s per plain scan, 21.8 s dual | Mostly *the vendor's own poll interval*, not a hardware requirement: PARK's five identical 2 s rounds are one polling loop waiting for 0x35=0xbb / 0x32=0x95; PREP's 2.08 s is a poll on 0x101. | No — replace with condition waits (E). Where a delay has no observable condition (e.g. 0.31 s before shading measurement, 0.12 s before the first 0x0d write in CAL_DARK_A), keep it as a *named* constant with a comment, never as anonymous `dt`. |
 | **I. Register dump** | 256 × `cr 0x8e len 2` (0x00–0xff) + 31 × `cr 0x18e` | once, inside SCAN before the image reads | The vendor dumps every register (diagnostic logging in its driver). | Drop from the flow. `doctor` now does the same dump on demand. |
 
@@ -38,8 +38,8 @@ structure with more bulk-in ops.
 | cal_shading_measure / _verify | 450 / 455 | 86 (69) / 80 (72) | 0 | 3 / 2 | 0.3 s / 0.1 s | Skeleton + 128-line read (383 chunks). Chunking is derivable from geometry. |
 | cal_shading_upload | 6 | 0 | 0 | 0 | 0 | Pure buffer write (F). |
 | position | 48 | 62 (62) | 0 | 1 (1.6 s) | 1.6 s | Motor block: mode 0x18, FEEDL 0x3d–0x3f, speed regs, 2 slope tables, 0x0f=01, wait 0x101=0xf4. The wait is real motor time. |
-| scan | 8140 | 33 (33) | 0 | 0 | 0.15 s | 3 slope tables (bo), one 31-register block (mode 0x30, FEEDL=1, speed regs, LAMPPWM 0x29, DPISET 0x2a/0x2b, line count 0x25–0x27), 0x01=23, execute, then 223 chunk reads + drain. Everything else is ack reads and the register dump (I). |
-| park | 135 | 39 (9) | 8 | 6 | 11.2 s | Five identical 2 s rounds = one polling loop. Convert to: the 0x8d end-access, `0x8b` ×2, lamp/motor off writes, then `wait(0x35 == 0xbb and 0x32 == 0x95, timeout 15 s)` with the RMW on 0x32 done properly. Biggest speed win and biggest RMW risk in one phase. |
+| scan | 8140 | 33 (33) | 0 | 0 | 0.15 s | 3 slope tables (bo), one 31-register block (mode 0x30, FEEDL=1, speed regs, MAXWD 0x29/0x2a, 0x2b, DPISET 0x2c/0x2d, line count 0x25–0x27), 0x01=23, execute, then 223 chunk reads + drain. Everything else is ack reads and the register dump (I). |
+| park | 135 | 39 (9) | 8 | 6 | 11.2 s | Five identical 2 s rounds = one polling loop. Convert to: the 0x8d end-access, lamp/motor off writes (the captured `0x8b` ×2 are the scan counter, not sent), then `wait(0x35 == 0xbb and 0x32 == 0x95, timeout 15 s)` with the RMW on 0x32 done properly. Biggest speed win and biggest RMW risk in one phase. |
 
 Bulk-in op counts per phase in the dual tables are larger (SCAN 20 429
 chunks) but the control skeleton is identical.
@@ -58,7 +58,9 @@ chunks) but the control skeleton is identical.
   turns two "it worked on this unit" sleeps into checked conditions.
 - **Register values (A)** — model constants by default (green) except
   the yellow set from test-log Test 3 (AFE base values, exposure block
-  0x82–0x87 / 0xe0–0xf7, LAMPPWM, cold-start 0x4F/0x3B/0x3C).
+  0x82–0x87 / 0xe0–0xf7, MAXWD 0x29/0x2a (0xe0–0xf7 are buffer address
+  ranges, not exposure: protocol-notes.md, "Line-buffer ranges, reg 0x101
+  and MAXWD"), cold-start 0x4F/0x3B/0x3C).
 
 ## Conversion order (each step A/B-tested against the verbatim flow)
 
@@ -76,12 +78,10 @@ chunks) but the control skeleton is identical.
        differ between sessions, the same mask `_poll_one()` already
        applies to 0x32 polls elsewhere (replaces a captured poll + a
        2.07 s pause + a second poll).
-     The table-specific constants are read from each table module's own
-     `PARK` at run time: the two `0x8b` control-write payloads (wIndex
-     0x0b: `0c000100` in the 3600 dpi captures, `22000100` in the
-     600–7200 dpi ones; wIndex 0x0f: `e0ff`/`c0ff`/`f8ff`/`feff`/`fcff`/
-     `f0ff` — per dpi and IR, meaning unknown, kept verbatim) and the
-     `0x19=0x00` write present in every dual-light table. The 7200 dpi
+     The one table-specific thing read from each table module's own
+     `PARK` at run time is the `0x19=0x00` write present in every
+     dual-light table. The tables also carry the two captured `0x8b`
+     writes (the scan counter, see "Open items"), which are not sent. The 7200 dpi
      capture wrote 0x32 back as `0x01` where the others wrote `0x81` —
      direct evidence that this register must be read live, not replayed.
      `tests/test_park.py` proves pair-for-pair equivalence against all
@@ -114,8 +114,14 @@ and after each flow to confirm the end state is the same.
 
 ## Open items found during this pass
 
-- `0x8b` control writes in PARK (`0c000100` at wIndex 0x0b, `e0ff` at
-  wIndex 0x0f): meaning unknown; keep verbatim.
+- ~~`0x8b` control writes in PARK: meaning unknown.~~ Settled: they are
+  the vendor's scan counter in the scanner's serial flash, an address at
+  wIndex 0x0b and two data bytes at wIndex 0x0f that clear one more bit
+  per pass. Replaying a captured payload wrote a stale count at every
+  park; neither park mode sends them now (Test 128). See
+  protocol-notes.md, "The scan counter in the serial flash". Pointed out
+  by the protocol notes of sasha-nordiclab/optiscan135 (MIT), checked
+  against this project's own captures; facts only, no code.
 - SCAN's first image descriptor uses wIndex 8, later ones 0 (already
   noted in device.py); test with 0 during step 4.
 - The `0x0d` write is issued three times in a row in every calibration

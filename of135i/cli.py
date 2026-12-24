@@ -3958,7 +3958,8 @@ def build_parser() -> argparse.ArgumentParser:
              "(default since 2026-09-17: 3.7-3.8 s vs verbatim's captured "
              "13.6-16.9 s; hardware-confirmed via the SANE backend's PARK "
              "program, docs/park-completion-analysis.md); verbatim replays "
-             "the captured op stream byte for byte, for A/B comparison")
+             "the captured op stream byte for byte except the vendor's scan "
+             "counter writes, for A/B comparison")
     p_scan.add_argument("--recalibrate", action="store_true",
         help="force a full dark/white/gain/shading calibration on every "
              "frame (today's behaviour). Default since 2026-09-17: reuse "
@@ -4188,7 +4189,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_dig.add_argument("--park", choices=("verbatim", "semantic"), default="semantic",
         help="PARK implementation: semantic (default since 2026-09-17, "
              "3.7-3.8 s, hardware-confirmed via the SANE backend) or "
-             "verbatim (replays the captured stream byte for byte)")
+             "verbatim (replays the captured stream byte for byte except "
+             "the vendor's scan counter writes)")
     p_dig.add_argument("--recalibrate", action="store_true",
         help="force a full calibration on every frame (today's behaviour) "
              "instead of reusing this roll's first successful plain-3600 "

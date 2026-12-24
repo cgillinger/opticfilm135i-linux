@@ -339,7 +339,7 @@ a loaded or parked transport. The session that saw the failed load is
 FAILED and asks for a power cycle, but a new process cannot know that.
 
 Why it matters: an external report on the OpticFilm 135 (`07b3:1422`,
-[sasha-nordiclab/opticfilm135](https://github.com/sasha-nordiclab/opticfilm135),
+[sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135),
 `docs/protocol.md`, "Unwanted motor run") records the motor starting by
 itself, with no execute pulse sent, when the start-up register table was
 written to an initialised scanner whose holder had been removed, both

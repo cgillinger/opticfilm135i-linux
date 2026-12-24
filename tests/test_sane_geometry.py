@@ -318,7 +318,9 @@ def test_slide_geometry_cpp_matches_python():
             assert g["wire_lines"] == e["line_register"], (name, opening, g, e)
             assert g["read_lines"] == e["read_lines"], (name, opening, g, e)
             assert g["image_lines"] == e["read_lines"] // 2, (name, opening, g, e)
-            assert g["delivered_lines"] == e["delivered_lines"], (name, opening, g, e)
+            stagger = 4 if dpi == 7200 else 0       # the two pixel rows, see test_sane_ops.py
+            assert g["stagger_lines"] == stagger, (name, opening, g)
+            assert g["delivered_lines"] == e["delivered_lines"] - stagger, (name, opening, g, e)
             assert g["chunk_count"] == e["chunks"], (name, opening, g, e)
             assert g["shift_lines"] == 24 * dpi // 3600, (name, g)
 

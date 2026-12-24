@@ -71,7 +71,7 @@ After the shading calibration (post-verify state, reg 0x01 = 0x22),
 | P1 | `POSITION` (48 ops), injections `feedl_{hi,mid,lo}` (op 35 bytes 7/9/11) | 0x0a = 0x48; 3 × 0xd0–0xd2; the 25 slope pairs; 0xf8 = 05; read 0x101; the mode batch (0x01 = 0x22, 0x04 = 0x42, 0x05 = 0x48, **0x3d–0x3f = FEEDL**, 0xa6–0xa9, 0x7d–0x7f = 00 36 b0, 0x80–0x87, 0x2c/0x2d = 0x04b0, 0x1d, 0x1c, 0xa4/0xa5, 0xaa/0xab, **0x02 = 0x18**, 0xae/0xaf); slope table → 0x1000c000 (512 B), slope table → 0x10010000 (the same 512 B); 0x0f = 0x01; **W3** | 21 writes, 2 bulk OUT |
 | S1 | `SCAN` ops 0–320 | slope table → 0x10000000 / 0x10004000 / 0x10008000 (the scan table, 512 B ×3); 0x03 = 0x30; the scan batch (0x1c, **0x02 = 0x30**, 0x3d–0x3f = 1, 0x7d–0x7f, 0x8a–0x92, 0xae/0xaf, 0xac/0xad, 0x0d = 07, 0x28–0x2b, **0x25–0x27 = line count** (injections `lines_{hi,lo}`, op 14 bytes 55/57), 0x05 = 0x40); 0x01 = 0x23; **a read-back of every register 0x00–0xff and 0x100–0x120** (288 reads, provenance); 0x0f = 0x01; 4 × (read 0x06 → f8, read 0x101 → c5, c5, e5, a5); read 0x102–0x105 | 6 writes, 3 bulk OUT, 288 + 13 reads |
 | S2 | `SCAN` ops 321–8139 | **224 image chunks**: descriptor (wIndex **8** for the first, 0 after) of 519156 B (= 23 lines × 22572 B) followed by the bulk INs (no bulk-done read here); the last descriptor 180576 B (= 8 lines); 223 × 519156 + 180576 = 115,952,364 B = **5137 lines** exactly | 224 descriptors, 7371 bulk IN |
-| K1 | `PARK` (135 ops), verbatim | `0x8d` end-of-access; read 0x101 (d5); 0x03 = 0x30, 0x03 = 0x20, 0x01 = 0x22, 0x3a = 0x00; read 0x15 → 0x15 = 0x80; read 0x06; **0x02 = 0x30**; 0x36/0x3a/0x36/0x33; reads; 0x03 = 0x10, 0x03 = 0x00 (lamp off); two `0x8b` control writes (wIndex 0x0b: 0c000100, 0x0f: e0ff); read 0x32 → write back; reads; **0.74 s + 2.06 s pauses**; read 0x35 → 0x35 = 0xbb; then five idle-loop rounds (0x36/0x3a/0x36/0x33, read 0x32 → write, 2 s pause, read 0x35, poll 0x32) | 42 writes, 6 lenient polls, 13 paced ops |
+| K1 | `PARK` (135 ops), verbatim | `0x8d` end-of-access; read 0x101 (d5); 0x03 = 0x30, 0x03 = 0x20, 0x01 = 0x22, 0x3a = 0x00; read 0x15 → 0x15 = 0x80; read 0x06; **0x02 = 0x30**; 0x36/0x3a/0x36/0x33; reads; 0x03 = 0x10, 0x03 = 0x00 (lamp off); two `0x8b` control writes (wIndex 0x0b: 0c000100, 0x0f: e0ff; the vendor's scan counter, no longer sent: note below); read 0x32 → write back; reads; **0.74 s + 2.06 s pauses**; read 0x35 → 0x35 = 0xbb; then five idle-loop rounds (0x36/0x3a/0x36/0x33, read 0x32 → write, 2 s pause, read 0x35, poll 0x32) | 42 writes, 6 lenient polls, 13 paced ops |
 
 Two things the Python driver does here that the C++ machinery does
 not yet have: **pacing** (13 sleeps in PARK, one 1.6 s sleep before
@@ -129,6 +129,13 @@ identical either way.
   the same reduction `park_semantic()` applies (it takes its
   constants — the two `0x8b` payloads, the optional 0x19 write — from
   the captured phase), so the two stay in step.
+  Since Test 128 neither sends the two `0x8b` writes: they are the
+  vendor's scan counter in the scanner's serial flash
+  (protocol-notes.md, "The scan counter in the serial flash"), so the
+  optional 0x19 write is the only thing taken from the captured phase.
+  Pointed out by the protocol notes of sasha-nordiclab/optiscan135
+  (MIT), checked against this project's own captures; facts only, no
+  code.
 - **Injections**: FEEDL (three bytes) from the frame number; line
   count (two bytes) from the profile; both computed, never captured.
 - **Slope tables**: the captured 512 B payloads, uploaded as constants

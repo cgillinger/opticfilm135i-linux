@@ -221,7 +221,11 @@ def test_slide_holder_sizes_the_session_from_the_slide_ledger():
     from test_sane_ops import _dual_module
 
     for dpi, method, mode, name in ((3600, "ir", "gray", "ir3600"),
-                                    (600, "visible", "color", "dpi600")):
+                                    (600, "visible", "color", "dpi600"),
+                                    (7200, "visible", "color", "dpi7200")):
+        # 7200 dpi: the pipeline takes 4 more lines to bring the sensor's
+        # two pixel rows together; the wire count stays the ledger's.
+        stagger = 4 if dpi == 7200 else 0
         mod = _dual_module(dpi)
         slides = gen.slide_geom_entries(name, mod, dpi)
         frames = gen.frame_geom_entries(name, mod, dpi)
@@ -229,9 +233,10 @@ def test_slide_holder_sizes_the_session_from_the_slide_ledger():
             r = _run(probe, dpi, mode, "none", method, opening, slide=True)
             assert not r["throw"], (name, opening, r.get("msg"))
             assert r["channels"] == 3, r
-            assert r["lines"] == slides[opening - 1]["delivered_lines"], (name, opening, r)
+            assert r["lines"] == slides[opening - 1]["delivered_lines"] - stagger, (name, opening, r)
+            assert r["output_lines"] == r["lines"] + r["max_shift"] + stagger, (name, opening, r)
         strip = _run(probe, dpi, mode, "none", method, 1)
-        assert strip["lines"] == frames[0]["delivered_lines"], (name, strip)
+        assert strip["lines"] == frames[0]["delivered_lines"] - stagger, (name, strip)
     plain = gen.frame_geom_entries("plain3600", tables, 3600)
     r = _run(probe, 3600, "color", "none", "visible", 1, slide=True)
     assert not r["throw"], f"plain3600 + slide holder must stay tolerant here: {r.get('msg')}"

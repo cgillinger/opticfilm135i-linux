@@ -196,6 +196,8 @@ int main(int argc, char** argv)
                raw line the colour shift and the parity select --
                  plain: raw row k + shift_c
                  dual:  raw row 2*(k + shift_c) + parity
+               and at 7200 dpi an odd pixel comes 4 lines later still
+               (k + 4): the sensor's second pixel row.
                (shift_c = the session's colour_shift_lines for that channel;
                RGB161616: channel c of pixel p is bytes p*6 + c*2 .. +2).
                Only when the delivered width is the raw width (dpi2400's
@@ -215,10 +217,10 @@ int main(int argc, char** argv)
                 if (exact) {
                     bool bad = false;
                     for (unsigned c = 0; c < 3 && !bad; ++c) {
-                        std::size_t raw_row = (parity > 1) ? (i + shifts[c])
-                                                           : 2 * (i + shifts[c]) + parity;
-                        std::size_t base = raw_row * raw_row_bytes;
                         for (std::size_t p = 0; p < raw_row_bytes / 6 && !bad; ++p) {
+                            std::size_t line = i + shifts[c] + ((dpi == 7200 && p % 2) ? 4 : 0);
+                            std::size_t raw_row = (parity > 1) ? line : 2 * line + parity;
+                            std::size_t base = raw_row * raw_row_bytes;
                             for (std::size_t b = 0; b < 2; ++b) {
                                 std::size_t j = p * 6 + c * 2 + b;
                                 if (row[j] != CountingInterface::pattern(base + j)) {

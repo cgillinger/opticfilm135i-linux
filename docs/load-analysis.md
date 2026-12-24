@@ -60,8 +60,8 @@ vendor's preview preparation on a magazine loaded before power-on.
    status word and the mechanics can.
 3. **d855 vs dc55.** Both are the vendor's loaded-idle value: d855
    throughout eject-from-loaded's loop, dc55 throughout load-only's
-   and coldload's. They differ in 0x101 bit 0x04 (GL124 name HISPDFLG)
-   and are stable within a capture, i.e. session-dependent, not a
+   and coldload's. They differ in 0x101 bit 0x04 (the lamp bit,
+   protocol-notes.md "Reg 0x101 bit map") and are stable within a capture, i.e. session-dependent, not a
    toggle. The LOAD table's own captured completion value is **d855**,
    and that — not a range — is what `load_magazine()` requires
    (`load_completion_target()`, derived from the table). Whether a

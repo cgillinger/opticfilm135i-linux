@@ -434,6 +434,8 @@ def _expected_stream():
     for phase in PHASE_ORDER_IR:
         inj = injections.get(phase.name, {})
         ops = phase.patched(**inj) if inj else phase.ops
+        if phase.name == "park":   # the scan counter writes are not sent (test_park.py)
+            ops = [op for op in ops if op.wv != 0x008B]
         out += b"".join(op.data for op in ops if op.kind in ("cw", "bo"))
     return bytes(out)
 
@@ -443,7 +445,7 @@ def test_scan_sequence_matches_trace_ir():
     scanner = Scanner(mock)
     scanner.cal_wait_scanstop = "off"  # the captures have no gate reads; the default is "enforce" (test_cal_wait_scanstop.py)
     # Verbatim: this test compares the wire stream to PARK's own captured
-    # op list; semantic (default since 2026-09-17) emits real
+    # op list without the two scan counter writes; semantic (default since 2026-09-17) emits real
     # read-modify-write bytes instead (test_park.py covers that).
     scanner.park_mode = "verbatim"
     scanner.initialize(ir=True)   # required before every scan (safety pass); not under test

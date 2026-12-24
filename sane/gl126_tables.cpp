@@ -2952,15 +2952,14 @@ static const OpInjection PLAIN3600_SCAN_SETUP_OPS_INJ[2] = {
     {"lines_lo", 14, 57},
 };
 
-static const std::uint8_t PLAIN3600_PARK_OPS_DATA[37] = {
+static const std::uint8_t PLAIN3600_PARK_OPS_DATA[31] = {
     0x00, 0x03, 0x30, 0x03, 0x20, 0x01, 0x22, 0x3a, 0x00, 0x02, 0x30, 0x36,
-    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x0c,
-    0x00, 0x01, 0x00, 0xe0, 0xff, 0x36, 0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33,
-    0x0e,
+    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x36,
+    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e,
 };
 
-/* plain3600 / park: op program, 18 ops. */
-static const Op PLAIN3600_PARK_OPS[18] = {
+/* plain3600 / park: op program, 16 ops. */
+static const Op PLAIN3600_PARK_OPS[16] = {
     {OpKind::Write, 0x0c, 0x008d, 0x0000, PLAIN3600_PARK_OPS_DATA + 0, 1, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, PLAIN3600_PARK_OPS_DATA + 1, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, PLAIN3600_PARK_OPS_DATA + 3, 2, 0, 0x00, 0x00, 0},
@@ -2971,13 +2970,11 @@ static const Op PLAIN3600_PARK_OPS[18] = {
     {OpKind::Write, 0x04, 0x0083, 0x0000, PLAIN3600_PARK_OPS_DATA + 11, 8, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, PLAIN3600_PARK_OPS_DATA + 19, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, PLAIN3600_PARK_OPS_DATA + 21, 2, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000b, PLAIN3600_PARK_OPS_DATA + 23, 4, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000f, PLAIN3600_PARK_OPS_DATA + 27, 2, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0x40, 0x40, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0xbf, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x018e, 0x0122, nullptr, 2, 0, 0xe3, 0xe0, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, PLAIN3600_PARK_OPS_DATA + 29, 8, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, PLAIN3600_PARK_OPS_DATA + 23, 8, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
 };
 
@@ -2995,7 +2992,7 @@ static const OpProgram PLAIN3600_PROGRAMS[14] = {
     {"cal_shading_verify_upload", PLAIN3600_CAL_SHADING_VERIFY_UPLOAD_OPS, 10, nullptr, 0, PLAIN3600_CAL_SHADING_VERIFY_UPLOAD_OPS_BULK_INJ, 1},
     {"position", PLAIN3600_POSITION_OPS, 48, PLAIN3600_POSITION_OPS_INJ, 3, nullptr, 0},
     {"scan_setup", PLAIN3600_SCAN_SETUP_OPS, 321, PLAIN3600_SCAN_SETUP_OPS_INJ, 2, nullptr, 0},
-    {"park", PLAIN3600_PARK_OPS, 18, nullptr, 0, nullptr, 0},
+    {"park", PLAIN3600_PARK_OPS, 16, nullptr, 0, nullptr, 0},
 };
 
 const std::uint8_t SLOPE_IR3600_SCAN[512] = {
@@ -6625,15 +6622,14 @@ static const OpInjection IR3600_SCAN_SETUP_OPS_INJ[3] = {
     {"lines_top", 14, 53},
 };
 
-static const std::uint8_t IR3600_PARK_OPS_DATA[39] = {
+static const std::uint8_t IR3600_PARK_OPS_DATA[33] = {
     0x00, 0x03, 0x30, 0x03, 0x20, 0x01, 0x22, 0x3a, 0x00, 0x02, 0x30, 0x36,
-    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x0c,
-    0x00, 0x01, 0x00, 0xc0, 0xff, 0x19, 0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36,
-    0xfc, 0x33, 0x0e,
+    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x19,
+    0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e,
 };
 
-/* ir3600 / park: op program, 19 ops. */
-static const Op IR3600_PARK_OPS[19] = {
+/* ir3600 / park: op program, 17 ops. */
+static const Op IR3600_PARK_OPS[17] = {
     {OpKind::Write, 0x0c, 0x008d, 0x0000, IR3600_PARK_OPS_DATA + 0, 1, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 1, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 3, 2, 0, 0x00, 0x00, 0},
@@ -6644,14 +6640,12 @@ static const Op IR3600_PARK_OPS[19] = {
     {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 11, 8, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 19, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 21, 2, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000b, IR3600_PARK_OPS_DATA + 23, 4, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000f, IR3600_PARK_OPS_DATA + 27, 2, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 29, 2, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 23, 2, 0, 0x00, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0x40, 0x40, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0xbf, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x018e, 0x0122, nullptr, 2, 0, 0xe3, 0xe0, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 31, 8, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, IR3600_PARK_OPS_DATA + 25, 8, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
 };
 
@@ -6669,7 +6663,7 @@ static const OpProgram IR3600_PROGRAMS[14] = {
     {"cal_shading_verify_upload", IR3600_CAL_SHADING_VERIFY_UPLOAD_OPS, 21, nullptr, 0, IR3600_CAL_SHADING_VERIFY_UPLOAD_OPS_BULK_INJ, 2},
     {"position", IR3600_POSITION_OPS, 46, IR3600_POSITION_OPS_INJ, 3, nullptr, 0},
     {"scan_setup", IR3600_SCAN_SETUP_OPS, 321, IR3600_SCAN_SETUP_OPS_INJ, 3, nullptr, 0},
-    {"park", IR3600_PARK_OPS, 19, nullptr, 0, nullptr, 0},
+    {"park", IR3600_PARK_OPS, 17, nullptr, 0, nullptr, 0},
 };
 
 const std::uint8_t SLOPE_DPI600_SCAN[512] = {
@@ -9019,15 +9013,14 @@ static const OpInjection DPI600_SCAN_SETUP_OPS_INJ[3] = {
     {"lines_top", 16, 33},
 };
 
-static const std::uint8_t DPI600_PARK_OPS_DATA[39] = {
+static const std::uint8_t DPI600_PARK_OPS_DATA[33] = {
     0x00, 0x03, 0x30, 0x03, 0x20, 0x01, 0x22, 0x3a, 0x00, 0x02, 0x30, 0x36,
-    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x22,
-    0x00, 0x01, 0x00, 0xf8, 0xff, 0x19, 0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36,
-    0xfc, 0x33, 0x0e,
+    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x19,
+    0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e,
 };
 
-/* dpi600 / park: op program, 19 ops. */
-static const Op DPI600_PARK_OPS[19] = {
+/* dpi600 / park: op program, 17 ops. */
+static const Op DPI600_PARK_OPS[17] = {
     {OpKind::Write, 0x0c, 0x008d, 0x0000, DPI600_PARK_OPS_DATA + 0, 1, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 1, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 3, 2, 0, 0x00, 0x00, 0},
@@ -9038,14 +9031,12 @@ static const Op DPI600_PARK_OPS[19] = {
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 11, 8, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 19, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 21, 2, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000b, DPI600_PARK_OPS_DATA + 23, 4, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000f, DPI600_PARK_OPS_DATA + 27, 2, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 29, 2, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 23, 2, 0, 0x00, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0x40, 0x40, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0xbf, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x018e, 0x0122, nullptr, 2, 0, 0xe3, 0xe0, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 31, 8, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI600_PARK_OPS_DATA + 25, 8, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
 };
 
@@ -9063,7 +9054,7 @@ static const OpProgram DPI600_PROGRAMS[14] = {
     {"cal_shading_verify_upload", DPI600_CAL_SHADING_VERIFY_UPLOAD_OPS, 15, nullptr, 0, DPI600_CAL_SHADING_VERIFY_UPLOAD_OPS_BULK_INJ, 2},
     {"position", DPI600_POSITION_OPS, 47, DPI600_POSITION_OPS_INJ, 3, nullptr, 0},
     {"scan_setup", DPI600_SCAN_SETUP_OPS, 331, DPI600_SCAN_SETUP_OPS_INJ, 3, nullptr, 0},
-    {"park", DPI600_PARK_OPS, 19, nullptr, 0, nullptr, 0},
+    {"park", DPI600_PARK_OPS, 17, nullptr, 0, nullptr, 0},
 };
 
 const std::uint8_t SLOPE_DPI1200_SCAN[512] = {
@@ -11927,15 +11918,14 @@ static const OpInjection DPI1200_SCAN_SETUP_OPS_INJ[3] = {
     {"lines_top", 16, 33},
 };
 
-static const std::uint8_t DPI1200_PARK_OPS_DATA[39] = {
+static const std::uint8_t DPI1200_PARK_OPS_DATA[33] = {
     0x00, 0x03, 0x30, 0x03, 0x20, 0x01, 0x22, 0x3a, 0x00, 0x02, 0x30, 0x36,
-    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x22,
-    0x00, 0x01, 0x00, 0xfe, 0xff, 0x19, 0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36,
-    0xfc, 0x33, 0x0e,
+    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x19,
+    0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e,
 };
 
-/* dpi1200 / park: op program, 19 ops. */
-static const Op DPI1200_PARK_OPS[19] = {
+/* dpi1200 / park: op program, 17 ops. */
+static const Op DPI1200_PARK_OPS[17] = {
     {OpKind::Write, 0x0c, 0x008d, 0x0000, DPI1200_PARK_OPS_DATA + 0, 1, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 1, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 3, 2, 0, 0x00, 0x00, 0},
@@ -11946,14 +11936,12 @@ static const Op DPI1200_PARK_OPS[19] = {
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 11, 8, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 19, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 21, 2, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000b, DPI1200_PARK_OPS_DATA + 23, 4, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000f, DPI1200_PARK_OPS_DATA + 27, 2, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 29, 2, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 23, 2, 0, 0x00, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0x40, 0x40, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0xbf, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x018e, 0x0122, nullptr, 2, 0, 0xe3, 0xe0, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 31, 8, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI1200_PARK_OPS_DATA + 25, 8, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
 };
 
@@ -11971,7 +11959,7 @@ static const OpProgram DPI1200_PROGRAMS[14] = {
     {"cal_shading_verify_upload", DPI1200_CAL_SHADING_VERIFY_UPLOAD_OPS, 19, nullptr, 0, DPI1200_CAL_SHADING_VERIFY_UPLOAD_OPS_BULK_INJ, 2},
     {"position", DPI1200_POSITION_OPS, 47, DPI1200_POSITION_OPS_INJ, 3, nullptr, 0},
     {"scan_setup", DPI1200_SCAN_SETUP_OPS, 325, DPI1200_SCAN_SETUP_OPS_INJ, 3, nullptr, 0},
-    {"park", DPI1200_PARK_OPS, 19, nullptr, 0, nullptr, 0},
+    {"park", DPI1200_PARK_OPS, 17, nullptr, 0, nullptr, 0},
 };
 
 const std::uint8_t SLOPE_DPI2400_SCAN[512] = {
@@ -15767,15 +15755,14 @@ static const OpInjection DPI2400_SCAN_SETUP_OPS_INJ[3] = {
     {"lines_top", 16, 33},
 };
 
-static const std::uint8_t DPI2400_PARK_OPS_DATA[39] = {
+static const std::uint8_t DPI2400_PARK_OPS_DATA[33] = {
     0x00, 0x03, 0x30, 0x03, 0x20, 0x01, 0x22, 0x3a, 0x00, 0x02, 0x30, 0x36,
-    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x22,
-    0x00, 0x01, 0x00, 0xfc, 0xff, 0x19, 0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36,
-    0xfc, 0x33, 0x0e,
+    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x19,
+    0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e,
 };
 
-/* dpi2400 / park: op program, 19 ops. */
-static const Op DPI2400_PARK_OPS[19] = {
+/* dpi2400 / park: op program, 17 ops. */
+static const Op DPI2400_PARK_OPS[17] = {
     {OpKind::Write, 0x0c, 0x008d, 0x0000, DPI2400_PARK_OPS_DATA + 0, 1, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 1, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 3, 2, 0, 0x00, 0x00, 0},
@@ -15786,14 +15773,12 @@ static const Op DPI2400_PARK_OPS[19] = {
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 11, 8, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 19, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 21, 2, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000b, DPI2400_PARK_OPS_DATA + 23, 4, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000f, DPI2400_PARK_OPS_DATA + 27, 2, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 29, 2, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 23, 2, 0, 0x00, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0x40, 0x40, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0xbf, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x018e, 0x0122, nullptr, 2, 0, 0xe3, 0xe0, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 31, 8, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI2400_PARK_OPS_DATA + 25, 8, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
 };
 
@@ -15811,7 +15796,7 @@ static const OpProgram DPI2400_PROGRAMS[14] = {
     {"cal_shading_verify_upload", DPI2400_CAL_SHADING_VERIFY_UPLOAD_OPS, 23, nullptr, 0, DPI2400_CAL_SHADING_VERIFY_UPLOAD_OPS_BULK_INJ, 2},
     {"position", DPI2400_POSITION_OPS, 47, DPI2400_POSITION_OPS_INJ, 3, nullptr, 0},
     {"scan_setup", DPI2400_SCAN_SETUP_OPS, 321, DPI2400_SCAN_SETUP_OPS_INJ, 3, nullptr, 0},
-    {"park", DPI2400_PARK_OPS, 19, nullptr, 0, nullptr, 0},
+    {"park", DPI2400_PARK_OPS, 17, nullptr, 0, nullptr, 0},
 };
 
 const std::uint8_t SLOPE_DPI7200_SCAN[512] = {
@@ -22892,15 +22877,14 @@ static const OpInjection DPI7200_SCAN_SETUP_OPS_INJ[3] = {
     {"lines_top", 16, 33},
 };
 
-static const std::uint8_t DPI7200_PARK_OPS_DATA[39] = {
+static const std::uint8_t DPI7200_PARK_OPS_DATA[33] = {
     0x00, 0x03, 0x30, 0x03, 0x20, 0x01, 0x22, 0x3a, 0x00, 0x02, 0x30, 0x36,
-    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x22,
-    0x00, 0x01, 0x00, 0xf0, 0xff, 0x19, 0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36,
-    0xfc, 0x33, 0x0e,
+    0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e, 0x03, 0x10, 0x03, 0x00, 0x19,
+    0x00, 0x36, 0xfc, 0x3a, 0x00, 0x36, 0xfc, 0x33, 0x0e,
 };
 
-/* dpi7200 / park: op program, 19 ops. */
-static const Op DPI7200_PARK_OPS[19] = {
+/* dpi7200 / park: op program, 17 ops. */
+static const Op DPI7200_PARK_OPS[17] = {
     {OpKind::Write, 0x0c, 0x008d, 0x0000, DPI7200_PARK_OPS_DATA + 0, 1, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 1, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 3, 2, 0, 0x00, 0x00, 0},
@@ -22911,14 +22895,12 @@ static const Op DPI7200_PARK_OPS[19] = {
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 11, 8, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 19, 2, 0, 0x00, 0x00, 0},
     {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 21, 2, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000b, DPI7200_PARK_OPS_DATA + 23, 4, 0, 0x00, 0x00, 0},
-    {OpKind::Write, 0x04, 0x008b, 0x000f, DPI7200_PARK_OPS_DATA + 27, 2, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 29, 2, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 23, 2, 0, 0x00, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0x40, 0x40, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3522, nullptr, 2, 0, 0xbf, 0x00, 0},
     {OpKind::PollMasked, 0x04, 0x018e, 0x0122, nullptr, 2, 0, 0xe3, 0xe0, 0},
-    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 31, 8, 0, 0x00, 0x00, 0},
+    {OpKind::Write, 0x04, 0x0083, 0x0000, DPI7200_PARK_OPS_DATA + 25, 8, 0, 0x00, 0x00, 0},
     {OpKind::ReadModifyWrite, 0x04, 0x008e, 0x3222, nullptr, 2, 0, 0xff, 0x00, 0},
 };
 
@@ -22936,7 +22918,7 @@ static const OpProgram DPI7200_PROGRAMS[14] = {
     {"cal_shading_verify_upload", DPI7200_CAL_SHADING_VERIFY_UPLOAD_OPS, 31, nullptr, 0, DPI7200_CAL_SHADING_VERIFY_UPLOAD_OPS_BULK_INJ, 2},
     {"position", DPI7200_POSITION_OPS, 47, DPI7200_POSITION_OPS_INJ, 3, nullptr, 0},
     {"scan_setup", DPI7200_SCAN_SETUP_OPS, 321, DPI7200_SCAN_SETUP_OPS_INJ, 3, nullptr, 0},
-    {"park", DPI7200_PARK_OPS, 19, nullptr, 0, nullptr, 0},
+    {"park", DPI7200_PARK_OPS, 17, nullptr, 0, nullptr, 0},
 };
 
 /* magazine / open: 145 register writes from 51 captured ops. */

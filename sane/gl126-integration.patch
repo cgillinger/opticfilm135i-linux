@@ -1025,10 +1025,10 @@ index 321d179..81e890b 100644
      model.name = "plustek-opticfilm-7200";
      model.vendor = "PLUSTEK";
 diff --git a/backend/genesys/tables_sensor.cpp b/backend/genesys/tables_sensor.cpp
-index 09ca861..a8df6a0 100644
+index 09ca861..1ea9c3e 100644
 --- a/backend/genesys/tables_sensor.cpp
 +++ b/backend/genesys/tables_sensor.cpp
-@@ -3355,6 +3355,58 @@ void genesys_init_sensor_tables()
+@@ -3355,6 +3355,63 @@ void genesys_init_sensor_tables()
      }
  
  
@@ -1060,14 +1060,18 @@ index 09ca861..a8df6a0 100644
 +        {
 +            ValueFilterAny<unsigned> resolutions;
 +            unsigned register_dpiset;
++            StaggerConfig stagger_y;
 +        };
 +
++        /* At 7200 dpi the sensor's two pixel rows are read, 4 lines apart
++           along the film: the odd pixels see a given spot 4 lines after
++           the even ones. */
 +        CustomSensorSettings custom_settings[] = {
-+            { { 600 }, 600 },
-+            { { 1200 }, 1200 },
-+            { { 2400 }, 2400 },
-+            { { 3600 }, 3600 },
-+            { { 7200 }, 7200 },
++            { { 600 }, 600, StaggerConfig{} },
++            { { 1200 }, 1200, StaggerConfig{} },
++            { { 2400 }, 2400, StaggerConfig{} },
++            { { 3600 }, 3600, StaggerConfig{} },
++            { { 7200 }, 7200, StaggerConfig{0, 4} },
 +        };
 +
 +        for (const CustomSensorSettings& setting : custom_settings) {
@@ -1077,6 +1081,7 @@ index 09ca861..a8df6a0 100644
 +                sensor.method = method;
 +                sensor.shading_resolution = setting.resolutions.values().front();
 +                sensor.register_dpiset = setting.register_dpiset;
++                sensor.stagger_y = setting.stagger_y;
 +                sensor.pixel_count_ratio = Ratio{1, 1};
 +                sensor.output_pixel_offset = 0;
 +                s_sensors->push_back(sensor);

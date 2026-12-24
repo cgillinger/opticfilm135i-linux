@@ -14,19 +14,33 @@ batch feeding that officially supports only Windows and macOS.
 Yes, on the developer's test scanner. This is an experimental native Linux
 driver for the OpticFilm 135i (USB `07b3:1436`, GL126), **under active
 development**. On that unit it scans without Windows, a virtual machine, or the
-manufacturer's driver. It was developed and hardware-tested by one person on a
-**single scanner unit** in a limited Linux environment. As of November 2026 it
-has also scanned on **two other units** reported by users
-([Krustenviech](https://github.com/Krustenviech) on a Steam Deck,
-[bearyjd](https://github.com/bearyjd) through a fork). On both, calibration
-failed at a step the developer's unit has never failed
+manufacturer's driver. It was developed and is hardware-tested by one
+person on a **single scanner unit** in a limited Linux environment.
+
+**How many units have run it.** Three 135i units (USB `07b3:1436`) have
+run this driver: the developer's and two users', who reported back:
+
+| unit | Python driver | SANE backend |
+|---|---|---|
+| developer's | everything marked hardware-verified here | yes, the only unit it was developed on |
+| [bearyjd](https://github.com/bearyjd)'s (a fork) | yes: the calibration stop gate and the cross-unit check, the slide holder at 600, 3600 and 7200 dpi | yes: load, 600 dpi, plain and infrared 3600 dpi, eject; the slide path at 600 dpi |
+| [Krustenviech](https://github.com/Krustenviech)'s (a Steam Deck) | yes: the calibration stop gate at 600 dpi, strips of six frames at 3600 dpi with infrared | no |
+
+On both users' units calibration failed at a step the developer's unit
+has never failed
 ([issue #35](https://github.com/cgillinger/opticfilm135i-linux/issues/35));
 a fix contributed by bearyjd, the calibration stop gate
 (`--cal-wait-scanstop`), is now the default and both units completed every
-gated scan (docs/cal-scanstop-gate.md). So compatibility with other
-OpticFilm 135i units and other Linux setups is **not yet verified** —
-additional hardware testing is welcome (see
-[Acknowledgements](#acknowledgements)).
+gated scan (docs/cal-scanstop-gate.md). That is two other units on parts
+of the driver, so compatibility with other OpticFilm 135i units and other
+Linux setups is **not established** — additional hardware testing is
+welcome (see [Acknowledgements](#acknowledgements)).
+
+Separately from units that have run it: recordings of the vendor's
+software made on three further units, published by
+[sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135),
+have informed this driver. Those units have not run it and do not count
+as tested.
 
 The project has two parts, at different stages:
 
@@ -75,7 +89,7 @@ have prevented it. The authors take no responsibility for damage to your
 scanner, your film or your computer.
 
 **Supported hardware: the Plustek OpticFilm 135i only (USB `07b3:1436`).**
-It has run on three 135i units: the developer's and two users'. **No
+It has run on three 135i units (the table above). **No
 other model is supported**, including the OpticFilm 135 (`07b3:1422`),
 the 8100/8200 series or anything else from Plustek. The driver opens
 only `07b3:1436`, on purpose. Do not edit the product id in the code to
@@ -86,7 +100,7 @@ and every motor pass on an untested model is a pass nobody has verified
 is safe. If you own another model and want to help, start from
 [`docs/capture-guide.md`](docs/capture-guide.md), not from a patched id.
 For the OpticFilm 135 there is a separate project,
-[sasha-nordiclab/opticfilm135](https://github.com/sasha-nordiclab/opticfilm135)
+[sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135)
 (macOS, experimental, not affiliated with this one).
 
 Rules that apply to every unit, even a 135i:
@@ -927,14 +941,14 @@ users have since run the driver on their own units and reported back
 (issue #35):
 
 - **[Krustenviech](https://github.com/Krustenviech)** ran it on a Steam
-  Deck, the second unit it has scanned on, and reported the calibration
+  Deck and reported the calibration
   failure with the logs and register dumps needed to work on it. Their
   later A/B on the Deck (two ungated runs failed in calibration, six gated
   runs completed) showed that the stop gate removes the failure there, and
   is the evidence the gate being the default rests on, together with
   bearyjd's.
 - **[bearyjd](https://github.com/bearyjd)** saw the same failure on a
-  third unit, proposed a cause (the host re-arms the next calibration
+  their own unit, proposed a cause (the host re-arms the next calibration
   acquisition before the scanner's engine has stopped), wrote the
   calibration stop gate (`--cal-wait-scanstop`) with its offline tests in
   a fork, and ran an A/B on their unit (gate off 0 of 3, gate on 3 of 3).

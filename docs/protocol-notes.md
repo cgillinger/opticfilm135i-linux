@@ -56,9 +56,10 @@ Diff of 03 (IR off) vs 04 (IR on); registers with differing sequences:
   variants (b5/bd) = `IRMASK 0x32,0x20` confirmed.
 - reg 0x0c: 0→1 (extra channel/mode bit); reg 0x26:0x27 (16-bit line
   count) doubles: 0x1411→0x297e — two full passes (MultiExposure).
-- The exposure block 0xd1–0xf7 (per-channel timing) shifts
-  systematically (68→a8, 99→c3, 32→51 …) = longer exposure for the
-  IR pass.
+- The block 0xd1–0xf7 shifts systematically (68→a8, 99→c3, 32→51 …)
+  in the light-switching program. Its 0xe0–0xf7 part is buffer address
+  ranges, not exposure times (the rest was not re-checked; see "Line-buffer ranges, reg 0x101 and MAXWD" under
+  pass 17); nothing here shows a longer exposure for the IR pass.
 - NOTE: the register space extends past 0xbf (d1–f7 are used) — the
   init table's 0x01–0xbf is only the base plate.
 
@@ -440,8 +441,10 @@ position.
 1. Scan pass ends → buffer drain (5 × 521,856 B + remainder) →
    PARK: `wv=0x8d`, `03=30`, `03=20`, `01=22`, `15=80`, `02=30`,
    `03=10`, `03=00` (lamp off), two `wv=0x8b` writes, `32=81`, `35=bb`.
-   Byte-for-byte our tables.PARK (the `0x8b` payloads vary per scan:
-   `16000100`/`80ff` here vs `0c000100`/`e0ff` in trace 03).
+   Byte-for-byte our tables.PARK. The `0x8b` payloads differ per pass
+   (`16000100`/`80ff` here vs `0c000100`/`e0ff` in trace 03): they are
+   the vendor's scan counter, not a park setting, and the driver no
+   longer sends them (see "The scan counter in the serial flash" below).
 2. Idle loop (`36=fc 3a=00 36=fc 33=0e 32=8d` + read 0x32) until the
    user starts the next frame.
 3. Re-init: `32=8f`, read 0x01, ENDACCESS 16/19, `03=20`/`03=30`
@@ -607,7 +610,9 @@ Windows VM.
 4. end_access(0x8c, 16), end_access(0x8c, 19).
 5. AFE access enable (0x0b=0x64, 0x13=0x0f, 0x0b=0x6c), EEPROM read
    (3 B: c84013; 19 B: mostly ff), AFE reset (0x03 toggle 0x10->0x00),
-   AFE base values (regs 0-7 via SPI).
+   AFE base values (regs 0-7 via SPI). What is called "EEPROM" here and
+   in the cold start's log line is the serial flash area described in
+   the next paragraph.
 6. Interrupt/sensor register toggle: reg 0x31 bit 0x80 clear then set.
 7. Motor homing: 3 rounds x 3 moves each (9 GO commands total; vendor
    capture shows 10 -- an extra short move between rounds 2->3 which
@@ -666,6 +671,33 @@ This is the same scheme SANE's GL124 backend uses
 already read reg 0x101 via this path (wValue=0x018E, wIndex=0x0122).
 Generalised as `read_ext_reg(reg)` in usbio.py.
 
+### The scan counter in the serial flash (wValue 0x8b / 0x8a)
+
+At every start of the recorded vendor programs: `0x8b` requests at
+wIndex 0x07, 0x09 and 0x0b (the last with an address) set up and address
+a read; `0x8a` wIndex 0x10 returns `c8 40 13` and `0x8a` wIndex 0x0f
+returns 64 bytes. The ID bytes read as a JEDEC ID of a 4 Mbit serial NOR
+flash (inference from the standard ID format). The 64 bytes are
+`ff` x8, then `00` bytes, one partly cleared byte, then `ff`, and the
+boundary only moves forward, across days and power cycles. Every pass end
+in those captures writes an address (wIndex 0x0b) and two data bytes
+(wIndex 0x0f) that clear exactly one more bit than the previous pass, so
+this is a counter of passes, stored in the flash. How the bits get
+cleared (NOR programming can only clear) is inference, and what the
+vendor software uses the count for is not known.
+
+PARK in this project's tables carries two such writes as captured. They
+are not sent: a captured payload is a stale count. Hardware run without
+them: test-log Test 128. The cold start's `0x8b` setup requests and `0x8a`
+reads are still sent (they write no data); its "EEPROM data" log line is
+this same area, the ID bytes and the start of the 64 bytes.
+
+What the writes are was pointed out by the protocol notes of
+[sasha-nordiclab/optiscan135](https://github.com/sasha-nordiclab/optiscan135)
+(MIT) and then checked against this project's own captures; the same
+source covers the register meanings under pass 17 below. Facts only were
+taken, no code.
+
 ### Loader sensor (reg 0x101 bit 0x08)
 
 Vendor config: `LoaderSensorReg=0x101,0x08`.
@@ -687,20 +719,27 @@ timeouts.
 
 ### Reg 0x101 bit map (GL126, partial)
 
-From SANE GL124 register definitions and hardware observation:
+Read from this project's own captures (see "Line-buffer ranges, reg 0x101
+and MAXWD" under pass 17 for the source). The names are the public GL84x
+status-register names, whose layout the observed values fit.
 
-| Bit  | Mask | Name (GL124)  | Observed role (GL126)        |
-|------|------|---------------|------------------------------|
-| 7    | 0x80 |               | set in idle states           |
-| 6    | 0x40 |               | set in idle states           |
-| 5    | 0x20 |               | set in idle/done states      |
-| 4    | 0x10 | CHKVER        | state-class marker           |
-| 3    | 0x08 | DOCJAM        | **loader sensor** (magazine) |
-| 2    | 0x04 | HISPDFLG      |                              |
-| 1    | 0x02 | MOTMFLG       | motor move in progress       |
-| 0    | 0x01 | DATAENB       | data ready                   |
+| Bit  | Mask | Name (GL84x) | Observed (GL126) |
+|------|------|--------------|------------------|
+| 7    | 0x80 | PWRBIT       | set in idle states; not examined further |
+| 6    | 0x40 | BUFEMPTY     | line buffer empty: clears while lines are buffered |
+| 5    | 0x20 | FEEDFSH      | the commanded feed is complete; drops when the return starts |
+| 4    | 0x10 | SCANFSH      | cleared at pass start, set again when a pass ran to its line count (also after the start-up init and a calibration read); not set after a pass the host stopped before that. A completed park therefore reads either 0xe8 or 0xf8, and neither value alone says a pass was interrupted: in Test 128 the SANE backend's plain 3600 dpi pass ended 0xe8, its dual 600 dpi pass and the Python driver's plain and dual 3600 dpi passes 0xf8, while the vendor's dual frame passes in the captures end 0xe8 |
+| 3    | 0x08 | HOMESNR      | the position sensor: the **loader sensor** (above) or the transport's home sensor, selected by reg 0x32 bit 0x02 (SA-004, docs/static-analysis.md); the selection was not re-tested here |
+| 2    | 0x04 | LAMPSTS      | lamp power, equal to reg 0x03 bit 0x10 (71 189 of 71 191 status reads) |
+| 1    | 0x02 | FEBUSY       | never seen set |
+| 0    | 0x01 | MOTORENB     | motor moving: set during every move and cleared at its end, also when no data is read, so it does not mean "data ready" |
 
-Upper nibble state classes (observed in status-word polls):
+The calibration read-back polls that this project's code calls the
+data-ready polls test bit 0x01. The polls are what the captures show and
+are unchanged; only the bit's name is at issue.
+
+Upper nibble state classes (observed in status-word polls; a shorthand
+for combinations of the bits above, not states of their own):
 - 0x9x: busy (scanning)
 - 0xDx: transitioning (motor starting/stopping)
 - 0xEx: transitioning (late phase)
@@ -765,9 +804,9 @@ the plain sensor readout widths.**
 | Register      | Role               | 600     | 1200    | 2400    | 3600*   | 7200    |
 |---------------|--------------------|---------|---------|---------|---------|---------|
 | 0x1d          | STEPSEL (step mode)| 0       | 0       | 1       | 1       | 2       |
-| 0x2a:0x2b     | DPISET / motor     | 12:06   | ed:02   | 7b:1f   | bc:17†  | bf:3e   |
-| 0x2c:0x2d     | FWD/BWD step       | 00:c8   | 01:90   | 04:b0   | 04:b0†  | 04:b0   |
-| 0x29          | LAMPPWM            | 0x2b    | 0x2b    | 0x34    | 0x31†   | 0x3e    |
+| 0x2a:0x2b     | low byte of MAXWD (0x2a); 0x2b not re-checked | 12:06   | ed:02   | 7b:1f   | bc:17†  | bf:3e   |
+| 0x2c:0x2d     | DPISET             | 00:c8   | 01:90   | 04:b0   | 04:b0†  | 04:b0   |
+| 0x29          | high byte of MAXWD | 0x2b    | 0x2b    | 0x34    | 0x31†   | 0x3e    |
 | 0x86:0x87     | (unknown)          | 14:ab   | 14:ab   | 14:ab   | 12:2f†  | 29:33   |
 | 0xa5:0xab     | STEPNO             | varies  | varies  | varies  | varies  | varies  |
 
@@ -814,23 +853,38 @@ to 5184 — both read the full CCD array. The 600 and 1200 DPI counts
 exact multiples of 876, suggesting hardware pixel binning at lower
 DPIs rather than full-array readout with software decimation.
 
-### Exposure: DPI-independent (non-IR)
+### Line-buffer ranges, reg 0x101 and MAXWD
 
-All four non-IR captures write identical values to the exposure
-register block 0xe0–0xf7:
+Three names in earlier versions of these notes were wrong: registers
+0xe0–0xf7 were called exposure times, 0x29 lamp PWM, and several reg
+0x101 bits had GL124 names that do not fit (table above). The corrections
+were pointed out by the protocol notes of sasha-nordiclab/optiscan135
+(MIT) and checked against this project's own captures; facts only, no
+code.
 
-    00a8 0b35 0b36 15c3 15c4 2051 2052 2adf 2ae0 356d 356e 3ffb
+**0xe0–0xf7 are six [start, end] line-buffer address ranges.** Each
+range ends one below the next start, and together they fill the space up
+to the top of 0x4000:
 
-These are the per-channel, per-segment exposure times. They do NOT
-change with resolution — only with the IR dual-light mode.
+    dual-light program:  00a8 0b35 0b36 15c3 15c4 2051 2052 2adf 2ae0 356d 356e 3ffb
+    plain program:       0068 0b00 0b01 1599 159a 2032 2033 2acb 2acc 3564 3565 3ffd
 
-### LAMPPWM scaling
+With S = 32 (dual) or 16 (plain), the first start is 40 + 4 S and each
+range is (16384 - first) // 6 long; this holds in all 34 scan starts
+checked. They change with the program, not with exposure: the one
+captured pass with a four times longer line period (0x7d–0x7f = 56000
+instead of 14000) has the same values.
 
-The lamp PWM duty cycle (reg 0x29) increases with DPI:
-
-    600/1200: 0x2b (43)   2400: 0x34 (52)   7200: 0x3e (62)
-
-Higher resolution = more light needed per thinner scan line.
+**0x29:0x2a is MAXWD** (the public GL124 register name), a 16-bit maximum
+width: 4 x segment - 1, where segment is the range length above, plus a
+width term. The term is half the number of pixels read per line in the
+3600, 2400 and 7200 dpi profiles and a quarter in the 600 and 1200 dpi
+profiles, the pixel count being the STRPIXEL/ENDPIXEL window times
+DPISET / 1200. This is exact for all twelve distinct values in this
+project's tables. What selects half or quarter is not established: the
+600 and 1200 dpi profiles take a quarter also where they read at DPISET
+1200. It is not a lamp duty, and nothing here says that a
+higher resolution gets more light.
 
 ### Total image data per DPI (4-frame strip)
 
@@ -950,7 +1004,10 @@ applies at 7200 dpi, but until 2026-12-23 the driver did not correct it,
 so edges across the strip came out as a fine comb.
 `image.align_pixel_rows()` now moves each row 2 lines, in opposite
 directions, in both the visible and the IR image. Line counts and
-geometry are unchanged. The SANE backend does not correct it yet.
+geometry are unchanged. The SANE backend does the same with the core's
+own pixel-stagger node (`stagger_y`, 0 and 4 lines) and so delivers 4
+lines fewer at 7200 dpi; on one frame's worth of raw lines from the
+vendor's capture its output equals the Python driver's byte for byte.
 
 The external OpticFilm 135 project found the same two rows, 4 lines
 apart, in that model's sensor (issue #93).
@@ -1011,8 +1068,7 @@ Between the re-init's exposure setup and the frame's POSITION batch
 1. `03=20`, `03=30` (lamp toggle).
 2. `read reg 0x32` (got 0x8f) then `32=8d` — NOT a read-modify-write:
    the written byte differs from the one just read, so this is a plain
-   captured constant (meaning unknown), kept verbatim like PARK's own
-   per-table 0x8b payloads — not the session-variable-value bug class
+   captured constant (meaning unknown), kept verbatim — not the session-variable-value bug class
    PARK's reg-0x32 handling was fixed for (Test 23/park-completion-
    analysis.md), because nothing here *waits* for reg 0x32 to equal
    this value; it is only set.

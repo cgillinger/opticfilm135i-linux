@@ -1,0 +1,194 @@
+From 06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c Mon Sep 17 00:00:00 2001
+From: Christian Gillinger <christian.gillinger@gmail.com>
+Date: Wed, 23 Dec 2026 21:52:19 +0100
+Subject: [PATCH 11/12] genesys: GL126, bring the two pixel rows together at
+ 7200 dpi
+
+At 7200 dpi the sensor delivers two rows of 3600 dpi pixels in each line,
+half a pixel apart across the film and 4 lines apart along it. The
+backend ignored that offset, so every edge across the film came out as a
+fine comb. The comment in calculate_scan_session(), that the sensor is a
+single line per colour, was wrong for this resolution.
+
+Give the 7200 dpi sensor entries a stagger_y of 0 and 4 lines and let the
+core's existing pixel shift step correct it, as it does for other film
+scanners. The step uses up 4 lines, so the frontend gets 4 lines fewer
+at 7200 dpi. The lines read from the scanner and every register written
+are the same as before, and the other resolutions are unchanged.
+
+The offset was measured in a capture of the vendor's software and in
+scans made with this backend. Raw lines from that capture, run through
+the backend, now come out without the offset.
+---
+ backend/genesys/gl126.cpp         | 25 +++++++++++++++----------
+ backend/genesys/gl126_ops.cpp     |  4 ++++
+ backend/genesys/gl126_ops.h       | 23 ++++++++++++++++++-----
+ backend/genesys/tables_sensor.cpp | 15 ++++++++++-----
+ 4 files changed, 47 insertions(+), 20 deletions(-)
+
+diff --git a/backend/genesys/gl126.cpp b/backend/genesys/gl126.cpp
+index e932f266c..7f314c3b7 100644
+--- a/backend/genesys/gl126.cpp
++++ b/backend/genesys/gl126.cpp
+@@ -2149,8 +2149,10 @@ ScanSession CommandSetGl126::calculate_scan_session(const Genesys_Device* dev,
+        core keeps valid from sane_open on. */
+     session.params.contrast_adjustment = dev->settings.contrast;
+     session.params.brightness_adjustment = dev->settings.brightness;
+-    /* No pixel stagger (the sensor is a single line per colour); the colour
+-       line shift is not ignored, for the infrared image either:
++    /* Neither line shift is ignored. The pixel stagger is that of the
++       sensor's two pixel rows, which only the 7200 dpi profile reads
++       (stagger_y in the sensor table, empty for the others). The colour
++       line shift applies to the infrared image too:
+        compute_session() takes it from the model's ld_shift and
+        build_image_pipeline() inserts the ComponentShiftLines node. An
+        earlier version assumed the IR pass had one line per position
+@@ -2162,23 +2164,26 @@ ScanSession CommandSetGl126::calculate_scan_session(const Genesys_Device* dev,
+        channel mean. So the IR image is aligned like the visible one;
+        the delivered line count is unchanged (the crop was the shift's
+        width). */
+-    session.params.flags = ScanFlag::IGNORE_STAGGER_OFFSET;
++    session.params.flags = ScanFlag::NONE;
+ 
+     compute_session(dev, session, sensor);
+     if (pinned) {
+         unsigned expect_shift = geo.shift_lines;
+         if (session.max_color_shift_lines != expect_shift ||
+-            session.output_line_count != geo.delivered_lines + expect_shift ||
++            session.num_staggered_lines != geo.stagger_lines ||
++            session.output_line_count != geo.delivered_lines + expect_shift +
++                                         geo.stagger_lines ||
+             session.color_shift_lines_g * 2 != geo.shift_lines)
+         {
+             /* The model's ld_shift, the motor's base_ydpi and the profile's
+                geometry must agree, or the wire count would differ from the
+                captured one. Pure computation: nothing has been written. */
+             throw SaneException(SANE_STATUS_INVAL,
+-                                "gl126: colour shift %u lines and %u output lines do not match "
+-                                "profile %s (%u + %u). Nothing was written.",
+-                                session.max_color_shift_lines, session.output_line_count,
+-                                profile->name, geo.delivered_lines, expect_shift);
++                                "gl126: colour shift %u, pixel stagger %u and %u output lines do "
++                                "not match profile %s (%u + %u + %u). Nothing was written.",
++                                session.max_color_shift_lines, session.num_staggered_lines,
++                                session.output_line_count, profile->name, geo.delivered_lines,
++                                expect_shift, geo.stagger_lines);
+         }
+         /* The USB source reads every raw line the vendor read: for the plain
+            profile the whole register value (5137, its last 8 lines the chunk
+@@ -2238,8 +2243,8 @@ void CommandSetGl126::init_regs_for_scan_session(Genesys_Device* dev,
+     setup_image_pipeline(*dev, session);
+     dev->read_active = true;
+     dev->total_bytes_read = 0;
+-    /* What the frontend receives: the raw lines less the colour shift the
+-       pipeline consumes (the node needs raw line k + 24 for output line k,
++    /* What the frontend receives: the raw lines less the colour shift (and
++       at 7200 dpi the pixel stagger) the pipeline consumes (the node needs raw line k + 24 for output line k,
+        so the last raw chunk is still read in full). */
+     dev->total_bytes_to_read = static_cast<std::size_t>(session.output_line_bytes_requested) *
+                                static_cast<std::size_t>(session.params.lines);
+diff --git a/backend/genesys/gl126_ops.cpp b/backend/genesys/gl126_ops.cpp
+index 05fc9a2cd..c75c75bff 100644
+--- a/backend/genesys/gl126_ops.cpp
++++ b/backend/genesys/gl126_ops.cpp
+@@ -1157,6 +1157,7 @@ FrameGeometry frame_geometry(const Profile& profile, unsigned frame, HolderKind
+     g.image_lines = g.dual ? fg.read_lines / 2 : fg.read_lines;
+     g.chunk_len = profile.chunk_len;
+     g.shift_lines = 24 * profile.dpi / 3600;
++    g.stagger_lines = profile.dpi == 7200 ? kRowStaggerLines : 0;
+     g.delivered_lines = fg.delivered_lines;   // from the ledger, not image_lines - shift
+     g.chunk_count = fg.chunks;                // from the ledger, not recomputed from bytes
+ 
+@@ -1173,6 +1174,9 @@ FrameGeometry frame_geometry(const Profile& profile, unsigned frame, HolderKind
+             << " (frames[]/slides[] wiring or table generation is wrong). Nothing was written.";
+         throw std::invalid_argument(oss.str());
+     }
++    // The ledger counts the lines left after the colour shift. Bringing the
++    // two pixel rows together takes the last few of those as well.
++    g.delivered_lines -= g.stagger_lines;
+     // The delivered width is a host-side down-scale of the raw sensor width
+     // (only dpi2400 differs from width); a zero or an up-scale would mean the
+     // generated table is wrong. Pure computation, before any use.
+diff --git a/backend/genesys/gl126_ops.h b/backend/genesys/gl126_ops.h
+index 656fe7f4c..167d58823 100644
+--- a/backend/genesys/gl126_ops.h
++++ b/backend/genesys/gl126_ops.h
+@@ -553,14 +553,26 @@ std::vector<std::uint8_t> shading_table2_dual(const std::uint8_t* white, std::si
+       shift_lines    the colour-line shift consumed on the host, R to B, at
+                      this dpi: 24 * dpi / 3600 (the model's ld_shift at the
+                      motor's base dpi, scaled as the core scales it);
+-      delivered_lines frames[].delivered_lines (the frontend receives this,
+-                     not image_lines - shift_lines recomputed; the ledger
+-                     is authoritative; a consistency assertion checks the
+-                     two agree and throws std::invalid_argument, fail-
+-                     closed, if the wiring or the table generation is wrong);
++      stagger_lines  the lines consumed on the host by bringing the sensor's
++                     two pixel rows together: kRowStaggerLines at 7200 dpi,
++                     0 below;
++      delivered_lines frames[].delivered_lines less stagger_lines (the
++                     frontend receives this, not image_lines - shift_lines
++                     recomputed; the ledger is authoritative; a consistency
++                     assertion checks that the ledger value and image_lines
++                     - shift_lines agree and throws std::invalid_argument,
++                     fail-closed, if the wiring or the table generation is
++                     wrong);
+       chunk_count    frames[].chunks, bulk reads of chunk_len, the last
+                      one shorter when read_lines is not a multiple of
+                      lines_per_chunk. */
++/** At 7200 dpi a line holds two rows of 3600 dpi pixels, half a pixel apart
++    across the film and this many lines apart along it: what an even pixel
++    shows on line y, its odd neighbours show on line y + 4. Measured in the
++    infrared and the visible lines of a vendor capture. The sensor table's
++    stagger_y (tables_sensor.cpp) is the same value for the pipeline. */
++constexpr unsigned kRowStaggerLines = 4;
++
+ struct FrameGeometry {
+     bool dual = false;
+     unsigned width = 0;             // raw px read off the wire (profile.image_width)
+@@ -572,6 +584,7 @@ struct FrameGeometry {
+     unsigned read_lines = 0;
+     unsigned image_lines = 0;
+     unsigned shift_lines = 0;
++    unsigned stagger_lines = 0;
+     unsigned delivered_lines = 0;
+     unsigned chunk_len = 0;
+     unsigned chunk_count = 0;
+diff --git a/backend/genesys/tables_sensor.cpp b/backend/genesys/tables_sensor.cpp
+index eef8c19a4..08d6b5a3f 100644
+--- a/backend/genesys/tables_sensor.cpp
++++ b/backend/genesys/tables_sensor.cpp
+@@ -3383,14 +3383,18 @@ void genesys_init_sensor_tables()
+         {
+             ValueFilterAny<unsigned> resolutions;
+             unsigned register_dpiset;
++            StaggerConfig stagger_y;
+         };
+ 
++        /* At 7200 dpi the sensor's two pixel rows are read, 4 lines apart
++           along the film: the odd pixels see a given spot 4 lines after
++           the even ones. */
+         CustomSensorSettings custom_settings[] = {
+-            { { 600 }, 600 },
+-            { { 1200 }, 1200 },
+-            { { 2400 }, 2400 },
+-            { { 3600 }, 3600 },
+-            { { 7200 }, 7200 },
++            { { 600 }, 600, StaggerConfig{} },
++            { { 1200 }, 1200, StaggerConfig{} },
++            { { 2400 }, 2400, StaggerConfig{} },
++            { { 3600 }, 3600, StaggerConfig{} },
++            { { 7200 }, 7200, StaggerConfig{0, 4} },
+         };
+ 
+         for (const CustomSensorSettings& setting : custom_settings) {
+@@ -3400,6 +3404,7 @@ void genesys_init_sensor_tables()
+                 sensor.method = method;
+                 sensor.shading_resolution = setting.resolutions.values().front();
+                 sensor.register_dpiset = setting.register_dpiset;
++                sensor.stagger_y = setting.stagger_y;
+                 sensor.pixel_count_ratio = Ratio{1, 1};
+                 sensor.output_pixel_offset = 0;
+                 s_sensors->push_back(sensor);
+-- 
+2.56.1
+
