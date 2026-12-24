@@ -14,14 +14,14 @@ list. Submitted is not accepted: whether and when anything is merged is
 the maintainers' decision. The completion of B2 is recorded in
 `docs/ROADMAP.md`.
 
-**Revision v13 (prepared 2026-12-24) is NOT pushed.** It is v12 with one
+**Revision v13 (prepared 2026-12-24) was pushed on 2026-12-24** (fast-forward of v10; the merge request now carries `0506bf624`). It is v12 with one
 commit on top, "genesys: GL126, say that the backend has run on a second
 unit": wording only, the `.desc` comment and one source comment in
 `gl126.cpp`. No code changes, so the hardware runs remain those made with
 v11 and v12 (Tests 127 and 128). v12's commits keep their ids, so v13 is a
-fast-forward of v10; the push to the merge request is the owner's step:
+fast-forward of v10; the owner pushed it with
 `git -C ~/Dokument/Github/sane-wp3-v13 push fork
-wp3-gl126-submission-v13:wp3-gl126-submission-v5` (not run). The package in
+wp3-gl126-submission-v13:wp3-gl126-submission-v5`. The package in
 `sane/wp3-package/` holds v13: thirteen commits on base
 `59d255866046e5909208b3da3a6911dd2896a7ec`, tip
 `0506bf62422d4b75aada2b87a7578597d5956a8c`, tree
@@ -187,7 +187,7 @@ has not started and nothing is merged. §1 has the details.
 | | |
 |---|---|
 | v7 (pushed 2026-10-13) | branch `wp3-gl126-submission-v7`, worktree `~/Dokument/Github/sane-wp3-v7`, base `a8676a6f7d21adf5137936a3b406fbde70795220`, 5 commits, tip `cf21d4327b86ec768c1dbfda25451052c994ee47`, tree `f2a530c170b91065c7b5f8b60b71e4aa73af4257` |
-| v13 (prepared 2026-12-24, NOT pushed) | branch `wp3-gl126-submission-v13`, worktree `~/Dokument/Github/sane-wp3-v13`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 13 commits (the twelve of v12 with their ids, plus the wording about the second unit), tip `0506bf62422d4b75aada2b87a7578597d5956a8c`, tree `59e7f9da6ee9dd55ab9f289dd76d3fc0b1cb858d` |
+| v13 (prepared and pushed 2026-12-24) | branch `wp3-gl126-submission-v13`, worktree `~/Dokument/Github/sane-wp3-v13`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 13 commits (the twelve of v12 with their ids, plus the wording about the second unit), tip `0506bf62422d4b75aada2b87a7578597d5956a8c`, tree `59e7f9da6ee9dd55ab9f289dd76d3fc0b1cb858d` |
 | v12 (prepared 2026-12-24, not pushed on its own) | branch `wp3-gl126-submission-v12`, worktree `~/Dokument/Github/sane-wp3-v12`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 12 commits (the eleven of v11 with their ids, plus the park without the scan counter writes), tip `a31a4585be7c3fef5675a8db0c354be2a2c2fee7`, tree `812964d74dab911a0d8f2f3ebcd4aba220f2737f` |
 | v11 (prepared 2026-12-23, not pushed on its own) | branch `wp3-gl126-submission-v11`, worktree `~/Dokument/Github/sane-wp3-v11`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 11 commits (the ten of v10 with their ids, plus the 7200 dpi pixel rows), tip `06c90d3ac0d0a8b48c0b1a1d85fa51a918d0ef0c`, tree `393d549f1d76de1090d6ffd812e9eb8100be4348` |
 | v10 (pushed 2026-12-08) | branch `wp3-gl126-submission-v10`, worktree `~/Dokument/Github/sane-wp3-v10`, base `59d255866046e5909208b3da3a6911dd2896a7ec` (unchanged), 10 commits (the seven of v9 with their ids, plus the two of bearyjd and the slide holder), tip `4a6b1b4da01af06e34d333d953f405c8492ef5da`, tree `2d7efbcf97f7cca62b83fad7c19be92e1e62efaa` |
