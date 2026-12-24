@@ -32,7 +32,9 @@ import logging
 import os
 import re
 import shutil
+import signal
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -286,7 +288,41 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_writing_session(body: Callable[[Scanner], int]) -> int:
+@contextlib.contextmanager
+def _sigint_requests_stop(current: Callable[[], Scanner | None]):
+    """While a writing session runs: Ctrl-C during a scan pass's image data
+    asks the pass to stop (the holder is returned); anywhere else it raises
+    KeyboardInterrupt as before. Installed only in the main thread and only
+    over Python's own handler (an ignored or embedder-owned SIGINT is left
+    alone), and always restored."""
+    if (threading.current_thread() is not threading.main_thread()
+            or signal.getsignal(signal.SIGINT) is not signal.default_int_handler):
+        yield
+        return
+
+    def handler(signum, frame):
+        scanner = current()
+        if scanner is None or not scanner.session.request_stop():
+            signal.default_int_handler(signum, frame)
+
+    signal.signal(signal.SIGINT, handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
+def _stopped_message(e: safety.PassStoppedError) -> str:
+    what = "sweep" if e.operation == "sweep" else f"frame {e.frame}"
+    lost = ("No frame was written from this pass" if e.operation == "sweep"
+            else "Nothing was written for this frame")
+    return (f"stopped by the operator: {what}, chunk {e.chunks_read} of {e.chunks_total}; "
+            f"the holder was returned and the scanner is idle. No power cycle needed. "
+            f"{lost}; the magazine is still loaded.")
+
+
+def _run_writing_session(body: Callable[[Scanner], int],
+                         stopped: dict | None = None) -> int:
     """Open a writing session, run `body(scanner)`, and report.
 
     Every failure path ends here with a printed explanation and an
@@ -294,30 +330,41 @@ def _run_writing_session(body: Callable[[Scanner], int]) -> int:
     the driver marks the session failed the moment an exception (or
     Ctrl-C) escapes a hardware operation, and Scanner.__exit__ only
     closes the USB handle.
+
+    The one exception to "Ctrl-C fails the session" is a stop during a scan
+    pass's image data (see _sigint_requests_stop): the pass is parked, this
+    returns 130 and ``stopped``, if given, is filled in.
     """
     scanner: Scanner | None = None
-    try:
-        with Scanner.open() as scanner:
-            return body(scanner)
-    except KeyboardInterrupt:
-        print("\ninterrupted.", file=sys.stderr)
-        _print_session_failure(scanner)
-        return 130
-    except safety.ScannerBusyError as e:
-        print(f"refused: {e}", file=sys.stderr)
-        print(safety.BUSY_NO_RECOVERY_MSG, file=sys.stderr)
-        return EXIT_BUSY
-    except safety.SafetyError as e:
-        print(f"refused: {e}", file=sys.stderr)
-        return 1
-    except (Of135iError, usb.core.USBError) as e:
-        print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
-        _print_session_failure(scanner)
-        return 1
-    except Exception as e:
-        print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
-        _print_session_failure(scanner)
-        raise
+    with _sigint_requests_stop(lambda: scanner):
+        try:
+            with Scanner.open() as scanner:
+                return body(scanner)
+        except safety.PassStoppedError as e:
+            print(_stopped_message(e), file=sys.stderr)
+            if stopped is not None:
+                stopped.update(chunks_read=e.chunks_read, chunks_total=e.chunks_total,
+                               complete=e.complete)
+            return 130
+        except KeyboardInterrupt:
+            print("\ninterrupted.", file=sys.stderr)
+            _print_session_failure(scanner)
+            return 130
+        except safety.ScannerBusyError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            print(safety.BUSY_NO_RECOVERY_MSG, file=sys.stderr)
+            return EXIT_BUSY
+        except safety.SafetyError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 1
+        except (Of135iError, usb.core.USBError) as e:
+            print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
+            _print_session_failure(scanner)
+            return 1
+        except Exception as e:
+            print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
+            _print_session_failure(scanner)
+            raise
 
 
 def _busy_not_started(roll) -> int:
@@ -2953,6 +3000,18 @@ def _sweep_kept_note(raw_path: Path) -> None:
           f"strip is accepted, or keep it for --from-sweep", file=sys.stderr)
 
 
+def _sweep_stopped_note(raw_path: Path, complete: bool) -> None:
+    """The kept-file note after an operator stop: there is no sweep.json, so
+    the file cannot be rebuilt from."""
+    try:
+        gb = raw_path.stat().st_size / 1e9
+    except OSError:
+        return
+    what = "from a stopped sweep" if complete else "PARTIAL, from a stopped sweep"
+    print(f"sweep.raw kept ({gb:.1f} GB), {what}: {raw_path} — --from-sweep cannot "
+          f"use it (no sweep.json)", file=sys.stderr)
+
+
 def _sweep_resolve(raw_path: Path, meta: dict):
     """Memory-map sweep.raw and run the window finder. Returns (mm, res)."""
     from . import sweep as _sweep
@@ -3103,9 +3162,9 @@ def _digitize_sweep(args: argparse.Namespace) -> int:
     if getattr(args, "album", None):
         record["album"] = args.album
 
-    def record_failed(stage: str, **extra) -> None:
+    def record_failed(stage: str, status: str = "failed", **extra) -> None:
         try:
-            record.update(status="failed", stage=stage,
+            record.update(status=status, stage=stage,
                           finished_utc=datetime.now(timezone.utc).isoformat(), **extra)
             digitize.append_manifest(args.out, record)
             _album_sync_after(args, roll)
@@ -3162,14 +3221,22 @@ def _digitize_sweep(args: argparse.Namespace) -> int:
         print("ejected")
         return 0
 
+    stopped: dict = {}
     try:
-        rc = _run_writing_session(body)
+        rc = _run_writing_session(body, stopped)
     except BaseException as e:
         record_failed("sweep", error=repr(e))
         keep_note()
         raise
     if rc == EXIT_BUSY:
         return _busy_not_started(roll)
+    if stopped:
+        record_failed("scan", status="interrupted", holder_returned=True,
+                      per_frame=[])
+        if raw_path.exists():
+            _sweep_stopped_note(raw_path, stopped["complete"])
+        print(f"roll {roll} interrupted; recorded.", file=sys.stderr)
+        return rc
     if rc != 0:
         record_failed("sweep", rc=rc)
         keep_note()
@@ -3443,7 +3510,7 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
     if film110:
         _film110_fill_record(c.record, c.state, c.rdir, c.prior)
 
-    def record_failed(stage: str, **extra) -> None:
+    def record_failed(stage: str, status: str = "failed", **extra) -> None:
         """Record the roll of this run as failed, tolerating a manifest
         write that itself fails -- never let that mask the original error."""
         try:
@@ -3451,7 +3518,7 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
                 _film110_fill_record(c.record, c.state, c.rdir, c.prior)
             if stage == "scan":
                 extra["per_frame"] = c.per_frame
-            c.record.update(status="failed", stage=stage,
+            c.record.update(status=status, stage=stage,
                             finished_utc=datetime.now(timezone.utc).isoformat(),
                             **extra)
             digitize.append_manifest(args.out, c.record)
@@ -3601,13 +3668,18 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
     # record the roll as failed -- with what was saved -- before the error
     # propagates, so its number is not silently reused. No further scan,
     # eject or recovery runs after a failure.
+    stopped: dict = {}
     try:
-        rc = _run_writing_session(body)
+        rc = _run_writing_session(body, stopped)
     except BaseException as e:
         record_failed("scan", error=repr(e))
         raise
     if rc == EXIT_BUSY:
         return _busy_not_started(roll)
+    if stopped:
+        record_failed("scan", status="interrupted", holder_returned=True)
+        print(f"roll {roll} interrupted; recorded.", file=sys.stderr)
+        return rc
     finished = datetime.now(timezone.utc).isoformat()
     ok = (rc == 0 or (rc == 4 and not c.incomplete)
           or (rc == 5 and film110 and (c.state.numbering_basis == "unidentified"

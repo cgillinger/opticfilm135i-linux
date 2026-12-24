@@ -464,7 +464,7 @@ def test_digitize_records_failed_on_write_error():
             no_diag=True, park="verbatim", warmup_budget=None)
         # _run_writing_session re-raises a generic exception; simulate that
         orig = cli._run_writing_session
-        cli._run_writing_session = lambda body: (_ for _ in ()).throw(_Boom("disk full"))
+        cli._run_writing_session = lambda body, stopped=None: (_ for _ in ()).throw(_Boom("disk full"))
         try:
             raised = None
             try:
@@ -519,7 +519,7 @@ def test_busy_lock_exits_3_without_power_cycle_advice():
             no_diag=True, park="verbatim", warmup_budget=None,
             frames="1-2", film="135", placement=None)
         orig = cli._run_writing_session
-        cli._run_writing_session = lambda body: 3
+        cli._run_writing_session = lambda body, stopped=None: 3
         try:
             rc, err = _run_busy(lambda: cli._cmd_digitize(args))
         finally:
@@ -548,7 +548,7 @@ def test_digitize_manifest_error_does_not_mask_original():
             no_diag=True, park="verbatim", warmup_budget=None)
         orig_rws = cli._run_writing_session
         orig_app = digitize.append_manifest
-        cli._run_writing_session = lambda body: (_ for _ in ()).throw(_Boom("disk full"))
+        cli._run_writing_session = lambda body, stopped=None: (_ for _ in ()).throw(_Boom("disk full"))
         digitize.append_manifest = lambda out, rec: (_ for _ in ()).throw(
             OSError("manifest unwritable"))
         try:
@@ -594,7 +594,7 @@ def test_digitize_success_tolerates_manifest_error():
         orig_rws = cli._run_writing_session
         orig_fin = cli._finish_digitize_frame
         orig_app = digitize.append_manifest
-        cli._run_writing_session = lambda body: body(_MockScanner())
+        cli._run_writing_session = lambda body, stopped=None: body(_MockScanner())
         cli._finish_digitize_frame = (
             lambda a, raw, w, out, dual, progress=None: (out, None, None, False, None))
         digitize.append_manifest = lambda out, rec: (_ for _ in ()).throw(
@@ -638,7 +638,7 @@ def test_digitize_dispatch_plain_on_no_ir():
             no_diag=True, park="verbatim", warmup_budget=None)
         orig_rws = cli._run_writing_session
         orig_fin = cli._finish_digitize_frame
-        cli._run_writing_session = lambda body: body(_MockScanner())
+        cli._run_writing_session = lambda body, stopped=None: body(_MockScanner())
         cli._finish_digitize_frame = (
             lambda a, raw, w, out, dual, progress=None: (out, None, None, False, None))
         try:
@@ -790,7 +790,7 @@ def test_digitize_frames_defaults_to_1_4_and_validates_before_hardware():
     orig_parse = cli._parse_frames
     orig_run = cli._run_writing_session
     cli._parse_frames = lambda spec: (calls.append(spec), orig_parse(spec))[1]
-    cli._run_writing_session = lambda body: 0
+    cli._run_writing_session = lambda body, stopped=None: 0
     try:
         with tempfile.TemporaryDirectory() as d:
             args = argparse.Namespace(
@@ -868,7 +868,7 @@ def test_digitize_records_partial_frame_progress():
             no_diag=False, park="verbatim", warmup_budget=None)
         orig = (cli._run_writing_session, cli._finish_digitize_frame,
                 cli._write_diag_sidecar)
-        cli._run_writing_session = lambda body: body(_MockScanner())
+        cli._run_writing_session = lambda body, stopped=None: body(_MockScanner())
         cli._finish_digitize_frame = _fake_finish
         cli._write_diag_sidecar = lambda a, s, out, frame, coverage=None: (
             _ for _ in ()).throw(_Boom("sidecar unwritable"))
@@ -953,7 +953,7 @@ def _run_digitize(kinds, frames="1-4", stdout=None, **flags):
             no_diag=False, park="verbatim", warmup_budget=None, frames=frames,
             **flags)
         orig = cli._run_writing_session
-        cli._run_writing_session = lambda body: body(_FakeScanner())
+        cli._run_writing_session = lambda body, stopped=None: body(_FakeScanner())
         buf = stdout if stdout is not None else io.StringIO()
         try:
             with contextlib.redirect_stdout(buf):
