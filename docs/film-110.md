@@ -557,7 +557,9 @@ detection, inference, numbering and cropping code as `scan --film 110`).
 **Files.** Frame files carry the placement as a prefix so the runs cannot
 collide: `a-f1.tiff`, `a-f1-ir.tiff`, `a-f1.overscan.tiff`,
 `a-f1-ir.overscan.tiff`, `a-f1.diag.json`, `a-f1.cal.npz`,
-`a-f1-preview.tiff` (`b-f…` for placement B). The **photographs** are
+`a-f1-preview.tiff` (`b-f…` for placement B), and with dust removal
+`a-f1.undust.npz` (what the cleaning replaced; `of135i undust` restores
+the frame files, not the cut photographs). The **photographs** are
 `image<N>.tiff` and `image<N>-ir.tiff` (with `--ir`), N = position on the
 strip (§5), one file per photograph for the whole roll, written only for
 WHOLE images, cropped and padded like `scan`'s, oriented like the frame's

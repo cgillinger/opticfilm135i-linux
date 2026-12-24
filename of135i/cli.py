@@ -40,7 +40,7 @@ from typing import Callable
 
 import usb.core
 
-from . import buttons, diag, holder, image, safety, tables
+from . import buttons, diag, holder, image, safety, tables, undust
 from .device import SUPPORTED_DPIS, Scanner
 from .usbio import InterruptOverflowError, Of135iError, UsbIo
 
@@ -593,6 +593,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             log.info("scanning frame %d @ %d dpi%s", frame, args.dpi,
                       " (dual-light pass)" if dual else "")
             cov = None
+            progress: dict = {}
             if slide:
                 # One opening = the strip path's position-scan-PARK with
                 # the slide geometry; coverage and crop keyed on the IR
@@ -602,13 +603,14 @@ def _cmd_scan(args: argparse.Namespace) -> int:
                     frame=frame, ir=True, dpi=args.dpi,
                     overscan_mm=args.overscan, slide=True)
                 cov = _finish_dual_scan(args, raw, width, out, write_ir=args.ir,
-                                        frame=frame, slide=True)
+                                        frame=frame, slide=True, progress=progress)
             elif dual:
                 raw, width, _meta = scanner.scan(
                     frame=frame, ir=True, dpi=args.dpi,
                     overscan_mm=getattr(args, "overscan", None))
                 cov = _finish_dual_scan(args, raw, width, out, write_ir=args.ir,
-                                        frame=frame, film110_state=film110_state)
+                                        frame=frame, film110_state=film110_state,
+                                        progress=progress)
             else:
                 raw, width = scanner.scan(
                     frame=frame, overscan_mm=getattr(args, "overscan", None))
@@ -617,7 +619,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             del raw
             if cov is not None and not cov.verified:
                 incomplete.append(frame)
-            _write_diag_sidecar(args, scanner, out, frame, coverage=cov)
+            kw = {"dust": progress["dust"]} if "dust" in progress else {}
+            _write_diag_sidecar(args, scanner, out, frame, coverage=cov, **kw)
         if args.eject:
             scanner.eject()
             print("ejected")
@@ -1461,6 +1464,38 @@ def _overscan_raw_path(out: str) -> str:
     return str(p.with_name(f"{p.stem}.overscan{p.suffix}"))
 
 
+def _remove_dust_recorded(args: argparse.Namespace, visible, ir, *,
+                          turned: bool, positive: bool):
+    """image.remove_dust plus the record that undoes it (of135i.undust).
+    `turned`/`positive` say how the overscan file will be written. Returns
+    (cleaned, record); record is None when it could not be made."""
+    cleaned = image.remove_dust(visible, ir, dpi=args.dpi)
+    try:
+        record = undust.make_record(visible, cleaned, dpi=args.dpi,
+                                    rotate=args.rotate, turned=turned,
+                                    positive=positive)
+    except Exception as e:
+        log.warning("could not record what dust removal changed (%s): it "
+                    "cannot be undone for this frame", e)
+        record = None
+    return cleaned, record
+
+
+def _write_undo_record(out: str, record, progress: dict | None) -> None:
+    """Write `<out stem>.undust.npz` (after the frame's images, so it never
+    takes the space one of them needed) and note the outcome in `progress`."""
+    path = changed = fraction = None
+    if record is not None:
+        changed = len(record["original"])
+        fraction = changed / int(record["shape"][0] * record["shape"][1])
+        path = undust.write_record(undust.record_path(out), record)
+        if path is not None:
+            print(f"wrote {path}")
+    if progress is not None:
+        progress["dust"] = {"changed_pixels": changed,
+                            "changed_fraction": fraction, "undo_file": path}
+
+
 def _finish_plain_scan(args: argparse.Namespace, raw: bytes, width: int,
                        out: str, frame: int = 1, film110_state=None):
     """Write a plain scan's output.
@@ -1522,7 +1557,8 @@ def _finish_plain_scan(args: argparse.Namespace, raw: bytes, width: int,
 
 def _finish_dual_scan(args: argparse.Namespace, raw: bytes, width: int,
                       out: str, write_ir: bool = True, frame: int = 1,
-                      film110_state=None, slide: bool = False):
+                      film110_state=None, slide: bool = False,
+                      progress: dict | None = None):
     """Split a dual-light scan's raw buffer into visible/IR images and
     write <out> (visible, color) and, with write_ir, <out stem>-ir.tiff
     (the IR channel, replicated into R=G=B so it opens in any RGB
@@ -1583,8 +1619,11 @@ def _finish_dual_scan(args: argparse.Namespace, raw: bytes, width: int,
     if _shift:
         ir = ir[_shift:-_shift]
 
-    if write_ir and not args.no_clean:
-        visible = image.remove_dust(visible, ir, dpi=args.dpi)
+    cleaning = bool(write_ir and not args.no_clean)
+    dust_record = None
+    if cleaning:
+        visible, dust_record = _remove_dust_recorded(
+            args, visible, ir, turned=_turned(args), positive=bool(args.positive))
 
     from . import aperture_crop
     # `visible` (aligned, cropped by the colour shift at both ends) and `ir`
@@ -1632,6 +1671,8 @@ def _finish_dual_scan(args: argparse.Namespace, raw: bytes, width: int,
         print(f"aperture coverage: NOT verified — {cov.reason}. Kept the full "
               f"overscan frame(s); no registered product written for this "
               f"frame.{'' if slide else _offset_hint(cov)}", file=sys.stderr)
+        if cleaning:
+            _write_undo_record(out, dust_record, progress)
         return cov
 
     what = "IR, slide mount aperture" if slide else cov.source
@@ -1655,12 +1696,15 @@ def _finish_dual_scan(args: argparse.Namespace, raw: bytes, width: int,
         _write_ir_file(ir_c, ir_out)
         print(f"wrote {ir_out} ({ir_c.shape[1]}x{ir_c.shape[0]}, 16-bit, "
               f"IR channel, aperture-registered)")
+    if cleaning:
+        _write_undo_record(out, dust_record, progress)
     return cov
 
 
 def _write_diag_sidecar(args: argparse.Namespace, scanner: Scanner, out: str,
                         frame: int, coverage=None, film=None,
-                        extra: dict | None = None) -> None:
+                        extra: dict | None = None,
+                        dust: dict | None = None) -> None:
     """Write <out>'s .diag.json sidecar from scanner.last_diag (see
     diag.py/device.py) unless --no-diag was given, and log a one-line
     INFO summary of the per-frame calibration/health counters.
@@ -1725,6 +1769,8 @@ def _write_diag_sidecar(args: argparse.Namespace, scanner: Scanner, out: str,
             log.warning("could not write the calibration data file: %s", e)
             cal_path = None
     sidecar["cal_data"] = cal_path
+    if dust is not None:
+        sidecar["dust"] = dust
     if extra:
         # whole-strip sweep (docs/whole-strip-sweep-design.md section 6):
         # window, sweep diag, shared calibration file name.
@@ -1839,14 +1885,22 @@ def _finish_digitize_frame(args: argparse.Namespace, raw: bytes, width: int,
     ir_file = None
     preview_file = None
     coverage = None
+    cleaning = bool(dual and args.ir and not args.no_clean)
+    dust_record = None
+
+    def _write_undo() -> None:
+        if cleaning:
+            _write_undo_record(out, dust_record, progress)
+
     if dual:
         visible, ir = image.split_ir(raw, width=width, dpi=args.dpi)
         _shift = round(24 * args.dpi / 7200)
         visible = image.align_channels(visible, dpi=args.dpi)
         if _shift:
             ir = ir[_shift:-_shift]
-        if args.ir and not args.no_clean:
-            visible = image.remove_dust(visible, ir, dpi=args.dpi)
+        if cleaning:
+            visible, dust_record = _remove_dust_recorded(
+                args, visible, ir, turned=False, positive=False)
         # visible and ir share one line grid (both trimmed by the same
         # colour shift above); the IR array is used for coverage even when
         # no IR file is written (dpi != 3600 without --ir).
@@ -1877,12 +1931,14 @@ def _finish_digitize_frame(args: argparse.Namespace, raw: bytes, width: int,
             print(f"aperture coverage: NOT verified — {coverage.reason}. "
                   f"Kept the full overscan frame(s); no main negative "
                   f"written for this frame.{_offset_hint(coverage)}", file=sys.stderr)
+            _write_undo()
             return None, None, None, bool(args.ir and not args.no_clean), coverage
         print(f"aperture coverage: VERIFIED (source: {coverage.source}) — "
               f"margins lead {coverage.leading_margin_mm:.3f} mm, trail "
               f"{coverage.trailing_margin_mm:.3f} mm")
         _note_margin(coverage)
         if _note_film(visible, coverage):
+            _write_undo()
             return None, None, None, bool(args.ir and not args.no_clean), coverage
         visible = aperture_crop.crop_to_aperture(visible, coverage, dpi=args.dpi)
         ir = aperture_crop.crop_to_aperture(ir, coverage, dpi=args.dpi)
@@ -1992,6 +2048,7 @@ def _finish_digitize_frame(args: argparse.Namespace, raw: bytes, width: int,
         print(f"wrote {preview_file} ({prev.shape[1]}x{prev.shape[0]}, "
               f"16-bit RGB, positive preview)")
 
+    _write_undo()
     return out, ir_file, preview_file, dust_cleaned, coverage
 
 
@@ -2977,6 +3034,8 @@ def _sweep_cut(args: argparse.Namespace, rdir: Path, mm, res, meta: dict,
                     shutil.copy2(first_cal, own)
             extra["cal_data"] = own if os.path.exists(own) else None
         kw = {"film": film} if film is not None else {}
+        if "dust" in entry:
+            kw["dust"] = entry["dust"]
         _write_diag_sidecar(args, scanlike, out, k, coverage=cov, extra=extra, **kw)
         scanlike.last_cal_data = None       # written once, next to frame `first`
         d = scanlike.last_diag or {}
@@ -3158,7 +3217,12 @@ def _sweep_finish(args, record: dict, rdir: Path, raw_path: Path, meta: dict, re
     from . import digitize
     rebuilt = bool(rc_extra.get("rebuilt"))
     ok = not incomplete
-    keep = (not ok) or bool(getattr(args, "keep_sweep", False)) or rebuilt
+    # A cleaned frame without its undo record: sweep.raw is then the only
+    # copy of the original pixels.
+    unrecorded = any(e.get("dust_cleaned") and not (e.get("dust") or {}).get("undo_file")
+                     for e in per_frame)
+    keep = ((not ok) or bool(getattr(args, "keep_sweep", False)) or rebuilt
+            or unrecorded)
     if not keep:
         try:
             raw_path.unlink()
@@ -3478,10 +3542,10 @@ def _cmd_digitize(args: argparse.Namespace) -> int:
                         entry["coverage_reason"] = "empty aperture"
             del raw
             entry["stage"] = "diag"
-            if film is not None:
-                _write_diag_sidecar(args, scanner, out, frame, coverage=cov, film=film)
-            else:
-                _write_diag_sidecar(args, scanner, out, frame, coverage=cov)
+            kw = {"film": film} if film is not None else {}
+            if "dust" in entry:
+                kw["dust"] = entry["dust"]
+            _write_diag_sidecar(args, scanner, out, frame, coverage=cov, **kw)
             d = scanner.last_diag or {}
             entry.update(stage=None,
                          calibration=d.get("calibration"),
@@ -3687,6 +3751,30 @@ def _cmd_album(args: argparse.Namespace) -> int:
               f"{', '.join(f'{n:02d}' for n in index['missing'])} (see index.json; "
               f"`of135i recrop` can deliver a frame whose opening was located)")
     return 0
+
+
+def _cmd_undust(args: argparse.Namespace) -> int:
+    """`of135i undust FILE...`: uncleaned copies of dust-cleaned frames from
+    their .undust.npz records (of135i.undust), no scanner involved. Exit 0
+    when everything was restored, 2 when any frame was not."""
+    rc = 0
+    seen = set()
+    for name in args.files:
+        key = undust.frame_paths(name).record
+        if key in seen:         # several names of one frame (a shell pattern)
+            continue
+        seen.add(key)
+        try:
+            res = undust.restore(name, overwrite=args.overwrite)
+        except (undust.UndustError, OSError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            rc = 2
+            continue
+        print(f"wrote {res.overscan}" + (f" and {res.product}" if res.product else ""))
+        if res.note:
+            print(f"error: {res.note}", file=sys.stderr)
+            rc = 2
+    return rc
 
 
 def _cmd_recrop(args: argparse.Namespace) -> int:
@@ -4064,6 +4152,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_recrop.add_argument("--dry-run", action="store_true",
         help="measure and report; write nothing")
     p_recrop.set_defaults(func=_cmd_recrop)
+
+    p_undust = sub.add_parser(
+        "undust",
+        help="write uncleaned copies (-uncleaned) of dust-cleaned frames from "
+             "their .undust.npz records; no scanner involved")
+    p_undust.add_argument("files", nargs="+", metavar="FILE",
+        help="any of the frame's files (fN.tiff, fN.overscan.tiff, "
+             "fN.undust.npz or fN)")
+    p_undust.add_argument("--overwrite", action="store_true",
+        help="replace existing -uncleaned files")
+    p_undust.set_defaults(func=_cmd_undust)
 
     p_doctor = sub.add_parser(
         "doctor", help="read-only hardware health report (no motor/register writes)")
